@@ -1,183 +1,372 @@
 
-.adminPage-layout {display: flex;min-height: calc(100vh - 100px);}
+.adminPage-layout {
+  display: flex;
+  min-height: calc(100vh - 100px);
+}
+
 .adminPage-sidebar {
-  width: 220px;
- background: linear-gradient(120deg,rgb(120, 154, 247),rgb(77, 77, 157));
-  padding: 20px 0;
+  width: 240px;
+  background: linear-gradient(180deg, #111827, #1f2937);
+  padding: 20px 16px;
   display: flex;
   flex-direction: column;
-  border-right: 3px solid #0679a1;
   position: fixed;
   left: 0;
-  height: calc(95.2vh - 100px);
-  overflow-y: auto;
-  z-index: 99;
+  top: 72px;
+  height: calc(100vh - 72px);
+  box-shadow: 8px 0 30px rgba(15, 23, 42, 0.12);
 }
+
+.adminPage-sidebarHeader {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 18px 14px;
+  margin-bottom: 20px;
+  color: white;
+}
+
+.adminPage-badge {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.22);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.adminPage-sidebarHeader h3 {
+  margin-top: 10px;
+  font-size: 1.2rem;
+}
+
 .adminPage-sidebar button {
-  background: none;
+  background: transparent;
   border: none;
-  padding: 14px 20px;
-  margin: 3px 10px;
-  font-size: 16px;
+  padding: 14px 16px;
+  margin: 4px 0;
   text-align: left;
+  font-size: 15px;
   cursor: pointer;
-  border-radius: 6px;
-  transition: 0.3s ease;
-  font-weight: bold;
+  border-radius: 12px;
+  transition: all 0.25s ease;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
 }
-.adminPage-sidebar button:hover {background: rgba(255, 255, 255, 0.2);}
+
+.adminPage-sidebar button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
 .adminPage-sidebar .active {
-  background: white;
-  color: #0679a1;
-  font-weight: bold;
+  background: rgba(255, 255, 255, 0.94);
+  color: #111827;
 }
+
 .adminPage-content {
   flex: 1;
-  padding: 30px 40px;
-  margin-left: 240px; 
-  margin-top: 20px;
+  padding: 32px 28px 50px;
+  margin-left: 240px;
   overflow-y: auto;
 }
-.adminPage-content h2 {
-  text-align: center;
-  margin-bottom: 20px;
-  font-size: 28px;
-  font-weight: 700;
-  color: #222;
+
+.adminPage-hero {
+  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+  border: 1px solid rgba(59, 130, 246, 0.1);
+  border-radius: 20px;
+  padding: 26px 30px;
+  margin-bottom: 28px;
+  box-shadow: 0 14px 28px rgba(59, 130, 246, 0.08);
 }
+
+.adminPage-eyebrow {
+  margin: 0 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.adminPage-content h2 {
+  margin: 0;
+  font-size: clamp(1.8rem, 2vw, 2.5rem);
+  color: #0f172a;
+}
+
 .adminPage-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 20px;
-  margin-top: 40px;
-}
-.adminPage-card {
-  background: white;
-  padding: 25px;
-  border-radius: 15px;
-  text-align: center;
-  font-weight: bold;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
-  transition: 0.2s ease;
-}
-.adminPage-card:hover {transform: translateY(-4px);}
-.adminPage-card h3 {
-  margin-bottom: 10px;
-  font-size: 20px;
-  color: #333;
-}
-.adminPage-card p {
-  font-size: 30px;
-  margin: 0;
-  color: #0679a1;
-  font-weight: bold;
-}
-.adminPage-table {
-  width: 80%;
-  margin: 1rem auto;
-  border-collapse: collapse;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 10px;
-  backdrop-filter: blur(6px);
-  overflow: hidden;
-  margin-bottom: 40px;
-}
-.adminPage-table th,
-.adminPage-table td {
-  padding: 12px 15px;
-  text-align: center;
-  border-bottom: 1px solid #ccc;
-}
-.adminPage-table th {background: #b931f8;color: white;font-size: 16px;}
-.adminPage-table tr:hover {background: rgba(0, 0, 0, 0.05);}
-.adminPage-approveBtn,
-.adminPage-editBtn,
-.adminPage-deleteBtn {
-  border: none;
-  padding: 8px 14px;
-  cursor: pointer;
-  border-radius: 5px;
-  font-weight: bold;
-  color: white;
-  transition: 0.2s ease;
-}
-.adminPage-approveBtn {background: #28a745;}
-.adminPage-approveBtn:hover {background: #1e7e34;}
-.adminPage-editBtn {background: #ffc107;color: black;}
-.adminPage-editBtn:hover {background: #e0a800;}
-.adminPage-deleteBtn {background: #dc3545;}
-.adminPage-deleteBtn:hover {background: #c82333;}
-.adminPage-formBox {
-  background: rgba(255, 255, 255, 0.7);
-  padding: 25px;
-  border-radius: 15px;
-  backdrop-filter: blur(6px);
-  margin-bottom: 25px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
-}
-.adminPage-form {display: flex;flex-wrap: wrap;gap: 15px;}
-.adminPage-form input {
-  flex: 1;
-  min-width: 200px;
-  padding: 10px;
-  border: 2px solid #0679a1;
-  border-radius: 6px;
-  font-size: 15px;
-}
-.adminPage-form button {
-  padding: 10px 22px;
-  background: #0aa1dd;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: bold;
-  transition: 0.3s ease;
-}
-.adminPage-form button:hover {background: #0679a1;}
-.cancel-btn {background: gray !important;color: white !important;}
-.adminPage-content::-webkit-scrollbar {width: 8px;}
-.adminPage-content::-webkit-scrollbar-thumb {background: #0679a1;border-radius: 10px;}
-.warning-box {
-  background: #ffe6e6;
-  padding: 20px;
-  border-left: 6px solid red;
-  border-radius: 10px;
-  margin-bottom: 20px;
-}
-.no-warning {
-  padding: 15px;
-  background: #e1ffe1;
-  border-left: 6px solid green;
-  border-radius: 10px;
-  font-size: 1.1rem;
-}
-/* ASSIGNMENT FORM */
-.assignment-form {
-  width: 70%;
-  margin: 20px auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 18px;
+  margin-bottom: 26px;
 }
 
-.assignment-form .form-row {
+.adminPage-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  padding: 22px 18px;
+  border-radius: 18px;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.06);
+}
+
+.adminPage-card h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+}
+
+.adminPage-card p {
+  margin: 0;
+  font-size: clamp(2rem, 2vw, 2.6rem);
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.adminPage-tableWrap {
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.06);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.adminPage-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+
+.adminPage-table thead th {
+  padding: 14px 12px;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  color: white;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.adminPage-table tbody td {
+  padding: 16px 12px;
+  text-align: center;
+  color: #1f2937;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.adminPage-table tbody tr:hover {
+  background: rgba(79, 70, 229, 0.04);
+}
+
+.adminPage-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.adminPage-status.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.adminPage-status.approved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.adminPage-status.active {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.adminPage-status.removed {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.admin-item-thumb {
+  width: 66px;
+  height: 66px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: #f8fafc;
+}
+
+.admin-thumb-placeholder {
+  width: 66px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #e2e8f0;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.adminPage-approveBtn {
+  border: none;
+  padding: 9px 14px;
+  cursor: pointer;
+  border-radius: 10px;
+  font-weight: 700;
+  color: white;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+}
+
+.adminPage-approveBtn.danger {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+}
+
+.admin-chats-heading {
   display: flex;
   justify-content: space-between;
-  gap: 20px;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
-.assignment-form input,
-.assignment-form textarea {
+.admin-chats-heading p {
+  color: #64748b;
+}
+
+.admin-chat-browser {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.6fr);
+  min-height: 420px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.06);
+}
+
+.admin-chat-list {
+  border-right: 1px solid #e2e8f0;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.admin-chat-conversation {
   width: 100%;
-  padding: 12px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-  font-size: 15px;
-  background: #fafafa;
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 0;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  color: #1f2937;
+  background: transparent;
+  cursor: pointer;
 }
 
-.upload-btn {
-  width: 150px;
-  align-self: center;
+.admin-chat-conversation:hover,
+.admin-chat-conversation.selected {
+  background: #eef2ff;
+}
+
+.admin-chat-conversation span,
+.admin-chat-conversation small,
+.admin-chat-thread-heading span {
+  color: #64748b;
+}
+
+.admin-chat-conversation small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-chat-thread {
+  padding: 20px;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.admin-chat-thread-heading {
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.admin-chat-thread-heading h3 {
+  margin: 0 0 6px;
+}
+
+.admin-chat-message {
+  padding: 12px 14px;
+  margin: 10px 0;
+  background: #f1f5f9;
+  border-radius: 12px;
+}
+
+.admin-chat-message p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-chat-message time {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.admin-chat-empty,
+.admin-chat-error {
+  padding: 18px;
+  color: #64748b;
+}
+
+.admin-chat-error {
+  color: #b91c1c;
+}
+
+@media (max-width: 900px) {
+  .adminPage-layout {
+    display: block;
+  }
+
+  .adminPage-sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    top: auto;
+    padding: 16px 12px 10px;
+  }
+
+  .adminPage-content {
+    margin-left: 0;
+    padding: 22px 16px 30px;
+  }
+}
+
+@media (max-width: 620px) {
+  .adminPage-table {
+    min-width: 660px;
+  }
+
+  .admin-chat-browser {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-chat-list {
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+    max-height: 260px;
+  }
+
+  .admin-chats-heading {
+    align-items: flex-start;
+  }
 }

@@ -1,4 +1,3 @@
-
 import "./Register.css";
 import axios from "axios";
 import { useState } from "react";
@@ -6,54 +5,89 @@ import { useState } from "react";
 const Register = () => {
   const [message, setMessage] = useState("");
   const [msgType, setMsgType] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [form, setForm] = useState({
-  username: "",  
-  email: "",
-  password: "",
-  confirm_password: "",
-  mobile: "",
-  address: "",
-});
-
+    username: "",
+    email: "",
+    password: "",
+    confirm_password: "",
+    mobile: "",
+    address: "",
+  });
 
   const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setMessage("");
 
-    const res = await axios.post("http://127.0.0.1:8000/api/register/", form);
-
-    if (res.data.error) {
+    if (form.password !== form.confirm_password) {
       setMsgType("error");
-      setMessage(res.data.error);
-    } else {
-      setMsgType("success");
-      setMessage(res.data.success);
+      setMessage("Passwords do not match.");
+      return;
+    }
+
+    if (!form.username || !form.email || !form.password || !form.mobile || !form.address) {
+      setMsgType("error");
+      setMessage("Please fill in all required fields.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const res = await axios.post("/api/register/", form);
+
+      if (res.data.error) {
+        setMsgType("error");
+        setMessage(res.data.error);
+      } else {
+        setMsgType("success");
+        setMessage(res.data.success || "Registration successful.");
+        setForm({
+          username: "",
+          email: "",
+          password: "",
+          confirm_password: "",
+          mobile: "",
+          address: "",
+        });
+      }
+    } catch (error) {
+      setMsgType("error");
+      setMessage(
+        error.response?.data?.error ||
+          "Could not connect to the server. Please make sure the backend is running."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
     <>
-    <main>
+      <main className="register-page">
         <div className="register-container">
-
           <div className="register-header">
-            <h1>Create Your Account</h1>
-            <p>Welcome! Please fill in the details.</p>
+            <span className="register-badge">Create account</span>
+            <h1>Join ExchangeHub</h1>
+            <p>Start sharing and exchanging items with your community.</p>
           </div>
 
           {message && <p className={`msg ${msgType}`}>{message}</p>}
 
-          <form onSubmit={handleSubmit}>
-            
+          <form onSubmit={handleSubmit} className="register-form">
             <div className="row">
-              <label>Full Name:</label>
-              <input 
+              <label htmlFor="username">Full Name</label>
+              <input
+                id="username"
                 type="text"
                 name="username"
+                value={form.username}
                 placeholder="Enter full name"
                 autoFocus
                 onChange={handleChange}
@@ -62,43 +96,53 @@ const Register = () => {
             </div>
 
             <div className="row">
-              <label>Email Address:</label>
-              <input 
+              <label htmlFor="email">Email Address</label>
+              <input
+                id="email"
                 type="email"
                 name="email"
+                value={form.email}
                 placeholder="you@example.com"
                 onChange={handleChange}
                 required
               />
             </div>
 
-            <div className="row">
-              <label>Password:</label>
-              <input 
-                type="password"
-                name="password"
-                placeholder="Enter password"
-                onChange={handleChange}
-                required
-              />
+            <div className="row two-col">
+              <div>
+                <label htmlFor="password">Password</label>
+                <input
+                  id="password"
+                  type="password"
+                  name="password"
+                  value={form.password}
+                  placeholder="Enter password"
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="confirm_password">Confirm Password</label>
+                <input
+                  id="confirm_password"
+                  type="password"
+                  name="confirm_password"
+                  value={form.confirm_password}
+                  placeholder="Re-enter password"
+                  onChange={handleChange}
+                  required
+                />
+              </div>
             </div>
 
             <div className="row">
-              <label>Confirm Password:</label>
-              <input 
-                type="password"
-                name="confirm_password"
-                placeholder="Re-enter password"
-                onChange={handleChange}
-                required
-              />
-            </div>
-
-            <div className="row">
-              <label>Mobile Number:</label>
-              <input 
+              <label htmlFor="mobile">Mobile Number</label>
+              <input
+                id="mobile"
                 type="text"
                 name="mobile"
+                value={form.mobile}
                 placeholder="Enter mobile number"
                 onChange={handleChange}
                 required
@@ -106,26 +150,28 @@ const Register = () => {
             </div>
 
             <div className="row">
-              <label>Address:</label>
-              <input 
+              <label htmlFor="address">Address</label>
+              <input
+                id="address"
                 type="text"
                 name="address"
+                value={form.address}
                 placeholder="Enter full address"
                 onChange={handleChange}
                 required
               />
             </div>
 
-          
-
-            <button type="submit" className="register-btn">Register</button>
+            <button type="submit" className="register-btn" disabled={isSubmitting}>
+              {isSubmitting ? "Registering..." : "Register"}
+            </button>
           </form>
         </div>
-      
       </main>
-      <footer>
-             <h4>&copy; 2025 All Rights Reserved SAK Informatics</h4>
-        </footer>
+
+      <footer className="site-footer register-footer">
+        <h4>&copy; 2025 All Rights Reserved SAK Informatics</h4>
+      </footer>
     </>
   );
 };

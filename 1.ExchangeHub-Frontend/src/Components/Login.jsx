@@ -19,7 +19,7 @@ const Login = () => {
 
 
       const res = await axios.post(
-        "http://127.0.0.1:8000/api/login/",
+        "/api/login/",
         data
       );
 
@@ -32,6 +32,7 @@ const Login = () => {
       if (res.data.role === "admin") {
         localStorage.setItem("username", res.data.username);
         localStorage.setItem("role", "admin");
+        localStorage.setItem("adminChatToken", res.data.admin_chat_token);
         navigate("/admin");
         return;
       }
@@ -46,7 +47,7 @@ const Login = () => {
       setMsgType("error");
       setMessage("Invalid Credentials");
 
-    } catch (err) {
+    } catch {
       setMsgType("error");
       setMessage("Invalid username or password");
     }

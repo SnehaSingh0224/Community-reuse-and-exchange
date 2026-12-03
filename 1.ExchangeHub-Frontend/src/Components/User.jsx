@@ -15,16 +15,87 @@ const User = () => {
 
   const [itemName, setItemName] = useState("");
   const [description, setDescription] = useState("");
+  const [itemPrice, setItemPrice] = useState("");
+  const [listingType, setListingType] = useState("sale");
+  const [lateFeePerDay, setLateFeePerDay] = useState("");
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [imageCheckStatus, setImageCheckStatus] = useState("");
+  const [imageCheckState, setImageCheckState] = useState("");
+  const [addingItem, setAddingItem] = useState(false);
   const [requestedItems, setRequestedItems] = useState([]);
+  const [rentalDurations, setRentalDurations] = useState({});
+  const [chatConversations, setChatConversations] = useState([]);
+  const [activeChatId, setActiveChatId] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatDraft, setChatDraft] = useState("");
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({ email: "", mobile: "", address: "" });
+  const [selectedProfileImage, setSelectedProfileImage] = useState(null);
+  const [profilePreview, setProfilePreview] = useState("");
+
+  const imageSource = (path) =>
+    path?.startsWith("http") ? path : path ? `${window.location.origin}${path}` : "";
+  const formatListingPrice = (item) => {
+    const price = Number(item.price || 0).toFixed(2);
+    return item.listing_type === "rent" ? `₹${price} / day` : `₹${price}`;
+  };
+  const formatRequestTotal = (request) => {
+    const amount = Number(request.total_price ?? request.price ?? 0).toFixed(2);
+    return request.listing_type === "rent"
+      ? `₹${amount} for ${request.rental_days} days`
+      : `₹${amount}`;
+  };
+  const formatReturnStatus = (request) => {
+    if (request.listing_type !== "rent") return "Not applicable";
+    if (request.status !== "approved") return "Starts after approval";
+    if (request.returned_at) {
+      return request.late_days > 0
+        ? `Returned ${new Date(request.returned_at).toLocaleString()} · ${request.late_days} late day(s)`
+        : `Returned ${new Date(request.returned_at).toLocaleString()} · On time`;
+    }
+    if (!request.due_at) return "Starts after approval";
+    const due = new Date(request.due_at).toLocaleString();
+    return request.late_days > 0 ? `Overdue ${request.late_days} day(s) · Due ${due}` : `Due ${due}`;
+  };
 
   /* ================= LOAD USER PROFILE ================= */
   const loadUser = async () => {
     if (!username) return;
 
     const res = await axios.get(
-      `http://127.0.0.1:8000/api/userdetails/?username=${username}`
+      `/api/userdetails/?username=${username}`
     );
     setUser(res.data.user);
+    setProfileForm({
+      email: res.data.user.email || "",
+      mobile: res.data.user.mobile || "",
+      address: res.data.user.address || "",
+    });
+  };
+
+  const saveProfile = async (event) => {
+    event.preventDefault();
+    const formData = new FormData();
+    formData.append("username", username);
+    formData.append("email", profileForm.email);
+    formData.append("mobile", profileForm.mobile);
+    formData.append("address", profileForm.address);
+    if (selectedProfileImage) {
+      formData.append("profile_image", selectedProfileImage);
+    }
+
+    try {
+      await axios.post("/api/user/profile/", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      await loadUser();
+      setEditingProfile(false);
+      setSelectedProfileImage(null);
+      alert("Profile updated successfully");
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not update profile");
+    }
   };
 
   /* ================= LOAD ALL ITEMS (EXCEPT MINE) ================= */
@@ -32,7 +103,7 @@ const User = () => {
   if (!username) return;
 
   const res = await axios.get(
-    `http://127.0.0.1:8000/api/items/?username=${username}`
+    `/api/items/?username=${username}`
   );
 
   setItems(res.data.items || []);
@@ -42,7 +113,7 @@ const User = () => {
     if (!username) return;
 
     const res = await axios.get(
-      `http://127.0.0.1:8000/api/user/my-items/?username=${username}`
+      `/api/user/my-items/?username=${username}`
     );
     setMyItems(res.data.items || []);
   };
@@ -50,60 +121,189 @@ const User = () => {
   /* ================= LOAD REQUESTS (OWNER SIDE) ================= */
   const loadRequests = async () => {
     const res = await axios.get(
-      `http://127.0.0.1:8000/api/item-requests/?username=${username}`
+      `/api/item-requests/?username=${username}`
     );
     setRequests(res.data.requests || []);
   };
 
   /* ================= ADD ITEM ================= */
   const addItem = async () => {
-    if (!itemName || !description) {
-      alert("All fields required");
+    if (addingItem) return;
+    if (!itemName || !description || !itemPrice) {
+      alert("Item name, description, and price are required");
+      return;
+    }
+    if (!selectedImage) {
+      alert("Upload an item photo so it can be screened and checked against the item name");
+      return;
+    }
+    if (listingType === "rent" && (!lateFeePerDay || Number(lateFeePerDay) <= 0)) {
+      alert("Enter a positive late fee per overdue day");
       return;
     }
 
-    await axios.post("http://127.0.0.1:8000/api/add-item/", {
-      username,
-      item_name: itemName,
-      description,
-    });
+    const formData = new FormData();
+    formData.append("username", username);
+    formData.append("item_name", itemName);
+    formData.append("description", description);
+    formData.append("item_price", Number(itemPrice));
+    formData.append("listing_type", listingType);
+    formData.append("late_fee_per_day", listingType === "rent" ? Number(lateFeePerDay) : 0);
+    if (selectedImage) {
+      formData.append("image", selectedImage);
+    }
 
-    alert("Item added successfully");
-    setItemName("");
-    setDescription("");
-    loadMyItems();
-    loadItems();
+    setAddingItem(true);
+    setImageCheckStatus(selectedImage ? "Screening photo for prohibited items..." : "");
+    setImageCheckState(selectedImage ? "checking" : "");
+    try {
+      await axios.post("/api/add-item/", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      setImageCheckStatus(
+        "Photo matched the item name and passed prohibited-item screening. Automated checks can still miss items."
+      );
+      setImageCheckState("passed");
+      alert("Item added successfully");
+      setItemName("");
+      setDescription("");
+      setItemPrice("");
+      setListingType("sale");
+      setLateFeePerDay("");
+      setSelectedImage(null);
+      loadMyItems();
+      loadItems();
+    } catch (error) {
+      const isNameMismatch = error.response?.data?.image_check === "name_mismatch";
+      const screeningUnavailable =
+        error.response?.data?.image_check === "screening_unavailable";
+      const message = isNameMismatch
+        ? "The item and it's image is not matched"
+        : error.response?.data?.error || "Could not add item";
+      setImageCheckStatus(message);
+      setImageCheckState(screeningUnavailable ? "warning" : "blocked");
+      if (isNameMismatch) {
+        alert(message);
+      }
+    } finally {
+      setAddingItem(false);
+    }
   };
 
   /* ================= REQUEST ITEM ================= */
-  const requestItem = async (itemId) => {
-    await axios.post("http://127.0.0.1:8000/api/request-item/", {
-      username,
-      item_id: itemId,
-    });
+  const requestItem = async (item) => {
+    const rentalDays = Number(rentalDurations[item.id]);
+    if (item.listing_type === "rent" && (!Number.isInteger(rentalDays) || rentalDays < 1)) {
+      alert("Enter the number of rental days");
+      return;
+    }
 
-    alert("Request sent to owner");
+    try {
+      await axios.post("/api/request-item/", {
+        username,
+        item_id: item.id,
+        ...(item.listing_type === "rent" ? { rental_days: rentalDays } : {}),
+      });
+      setRequestedItems((current) => current.some((request) => request.item_id === item.id)
+        ? current
+        : [...current, { item_id: item.id, status: "pending" }]);
+      alert("Request sent to owner");
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not send item request");
+    }
   };
 
   /* ================= APPROVE / REJECT REQUEST ================= */
   const updateRequest = async (id, status) => {
-    await axios.post("http://127.0.0.1:8000/api/update-request/", {
-      request_id: id,
-      status,
-    });
+    try {
+      await axios.post("/api/update-request/", {
+        request_id: id,
+        username,
+        status,
+      });
+      await loadRequests();
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not update item request");
+    }
+  };
 
-    loadRequests();
+  const updatePayment = async (requestId, action) => {
+    try {
+      await axios.post("/api/update-payment/", {
+        request_id: requestId,
+        username,
+        action,
+      });
+      await Promise.all([loadRequests(), loadRequestedItems()]);
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not update payment status");
+    }
+  };
+
+  const markRentalReturned = async (requestId) => {
+    try {
+      await axios.post("/api/mark-rental-returned/", { request_id: requestId, username });
+      await Promise.all([loadRequests(), loadRequestedItems()]);
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not record the rental return");
+    }
+  };
+
+  const updateLateFee = async (requestId, action) => {
+    try {
+      await axios.post("/api/update-late-fee/", { request_id: requestId, username, action });
+      await Promise.all([loadRequests(), loadRequestedItems()]);
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not update the late-fee status");
+    }
   };
 
   const loadRequestedItems = async () => {
   if (!username) return;
 
   const res = await axios.get(
-    `http://127.0.0.1:8000/api/user/requested-items/?username=${username}`
+    `/api/user/requested-items/?username=${username}`
   );
 
   setRequestedItems(res.data.items || []);
 };
+
+  const loadChatConversations = async () => {
+    if (!username) return;
+    const res = await axios.get("/api/chat/", { params: { username } });
+    setChatConversations(res.data.conversations || []);
+  };
+
+  const loadChatMessages = async (requestId) => {
+    if (!username || !requestId) return;
+    const res = await axios.get("/api/chat/messages/", {
+      params: { username, request_id: requestId },
+    });
+    setChatMessages(res.data.messages || []);
+  };
+
+  const sendChatMessage = async (event) => {
+    event.preventDefault();
+    const message = chatDraft.trim();
+    if (!message || !activeChatId || sendingMessage) return;
+
+    setSendingMessage(true);
+    try {
+      await axios.post("/api/chat/messages/", {
+        username,
+        request_id: activeChatId,
+        message,
+      });
+      setChatDraft("");
+      await Promise.all([loadChatMessages(activeChatId), loadChatConversations()]);
+    } catch (error) {
+      alert(error.response?.data?.error || "Could not send message");
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
 const hasRequested = (itemId) => {
   return requestedItems.some(r => r.item_id === itemId);
 };
@@ -116,6 +316,64 @@ const hasRequested = (itemId) => {
     loadRequests();
     loadRequestedItems(); 
   }, []);
+
+  useEffect(() => {
+    if (section !== "chat" || !username) return;
+
+    let cancelled = false;
+    axios.get("/api/chat/", { params: { username } })
+      .then((res) => {
+        if (!cancelled) setChatConversations(res.data.conversations || []);
+      })
+      .catch(() => {
+        if (!cancelled) setChatConversations([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [section, username]);
+
+  useEffect(() => {
+    if (section !== "chat" || !activeChatId) return;
+
+    let cancelled = false;
+    const refreshMessages = async () => {
+      try {
+        const res = await axios.get("/api/chat/messages/", {
+          params: { username, request_id: activeChatId },
+        });
+        if (!cancelled) setChatMessages(res.data.messages || []);
+      } catch {
+        if (!cancelled) setChatMessages([]);
+      }
+    };
+
+    refreshMessages();
+    const intervalId = window.setInterval(refreshMessages, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [section, activeChatId, username]);
+
+  useEffect(() => {
+    if (!selectedProfileImage) {
+      setProfilePreview("");
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(selectedProfileImage);
+    setProfilePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [selectedProfileImage]);
+
+  const summaryStats = [
+    { label: "Available Items", value: items.length },
+    { label: "My Listings", value: myItems.length },
+    { label: "Pending Requests", value: requests.filter((r) => r.status === "pending").length },
+    { label: "Approved Requests", value: requestedItems.filter((r) => r.status === "approved").length },
+  ];
 
   return (
     <>
@@ -131,9 +389,12 @@ const hasRequested = (itemId) => {
 
       <main>
         <div className="user-layout">
-
-          {/* ================= SIDEBAR ================= */}
           <aside className="user-sidebar">
+            <div className="sidebar-profile">
+              <span className="sidebar-badge">Member</span>
+              <h3>{user?.username || "User"}</h3>
+            </div>
+
             <button
               className={section === "profile" ? "active" : ""}
               onClick={() => setSection("profile")}
@@ -157,41 +418,147 @@ const hasRequested = (itemId) => {
 
             <button
               className={section === "myitems" ? "active" : ""}
-              onClick={() => setSection("myitems")}
+              onClick={() => {
+                setSection("myitems");
+                loadRequests();
+              }}
             >
               My Items
             </button>
             <button
               className={section === "requested" ? "active" : ""}
-              onClick={() => setSection("requested")}
+              onClick={() => {
+                setSection("requested");
+                loadRequestedItems();
+              }}
             >
               Requested Items
             </button>
-
+            <button
+              className={section === "chat" ? "active" : ""}
+              onClick={() => setSection("chat")}
+            >
+              Chat ({chatConversations.length})
+            </button>
           </aside>
 
-          {/* ================= CONTENT ================= */}
           <section className="user-content">
-
-            {/* PROFILE */}
             {section === "profile" && user && (
-              <div className="user-box">
-                <h2>My Profile</h2>
-                <table className="user-table">
-                  <tbody>
-                    <tr><th>Username</th><td>{user.username}</td></tr>
-                    <tr><th>Email</th><td>{user.email}</td></tr>
-                    <tr><th>Mobile</th><td>{user.mobile}</td></tr>
-                    <tr><th>Address</th><td>{user.address}</td></tr>
-                  </tbody>
-                </table>
+              <div className="user-hero">
+                <div className="hero-copy">
+                  <p className="eyebrow">Welcome back</p>
+                  <h2>{user.username}</h2>
+                  <p>Keep sharing, tracking, and exchanging useful items with your community.</p>
+                </div>
+                <button className="primary-action" onClick={() => setSection("add")}>Add a new item</button>
               </div>
             )}
 
-            {/* ADD ITEM */}
+            {section === "profile" && user && (
+              <div className="user-metrics">
+                {summaryStats.map((stat) => (
+                  <div className="metric-card" key={stat.label}>
+                    <span>{stat.label}</span>
+                    <strong>{stat.value}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {section === "profile" && user && (
+              <div className="user-box profile-box">
+                <div className="profile-title-row">
+                  <div className="profile-avatar">
+                    {profilePreview || user.profile_image ? (
+                      <img src={profilePreview || imageSource(user.profile_image)} alt={`${user.username}'s profile`} />
+                    ) : (
+                      <span>{user.username.charAt(0).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="profile-title-copy">
+                    <h2>My Profile</h2>
+                    <p>Manage your contact details and profile photo.</p>
+                  </div>
+                  {!editingProfile && (
+                    <button className="profile-edit-btn" onClick={() => setEditingProfile(true)}>
+                      Edit Profile
+                    </button>
+                  )}
+                </div>
+
+                {editingProfile ? (
+                  <form className="profile-edit-form" onSubmit={saveProfile}>
+                    <label>
+                      Email
+                      <input
+                        type="email"
+                        value={profileForm.email}
+                        onChange={(event) => setProfileForm({ ...profileForm, email: event.target.value })}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Mobile
+                      <input
+                        type="tel"
+                        value={profileForm.mobile}
+                        onChange={(event) => setProfileForm({ ...profileForm, mobile: event.target.value })}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Address
+                      <textarea
+                        value={profileForm.address}
+                        onChange={(event) => setProfileForm({ ...profileForm, address: event.target.value })}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Profile photo
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(event) => setSelectedProfileImage(event.target.files?.[0] || null)}
+                      />
+                      <span className="profile-photo-hint">JPG, PNG or WebP, up to 5 MB</span>
+                    </label>
+                    {profilePreview && (
+                      <img src={profilePreview} alt="Profile photo preview" className="profile-photo-preview" />
+                    )}
+                    <div className="profile-form-actions">
+                      <button type="submit" className="submit-btn">Save Profile</button>
+                      <button
+                        type="button"
+                        className="profile-cancel-btn"
+                        onClick={() => {
+                          setEditingProfile(false);
+                          setSelectedProfileImage(null);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <table className="user-table">
+                    <tbody>
+                      <tr><th>Username</th><td>{user.username}</td></tr>
+                      <tr><th>Email</th><td>{user.email}</td></tr>
+                      <tr><th>Mobile</th><td>{user.mobile}</td></tr>
+                      <tr><th>Address</th><td>{user.address}</td></tr>
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+
             {section === "add" && (
-              <div className="user-box">
+              <div className="user-box form-box">
                 <h2>Add Item</h2>
+                <p className="image-screening-note">
+                  An item photo is required. Google Cloud Vision checks for prohibited items and verifies the photo matches the item name before listing.
+                </p>
 
                 <input
                   type="text"
@@ -206,151 +573,391 @@ const hasRequested = (itemId) => {
                   onChange={(e) => setDescription(e.target.value)}
                 />
 
-                <button className="submit-btn" onClick={addItem}>
-                  Add Item
+                <label className="listing-type-field">
+                  Listing type
+                  <select value={listingType} onChange={(event) => setListingType(event.target.value)}>
+                    <option value="sale">Offer for sale</option>
+                    <option value="rent">Offer for rent</option>
+                  </select>
+                </label>
+
+                {listingType === "rent" && (
+                  <label className="rental-fee-field">
+                    Late fee per overdue day (₹)
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={lateFeePerDay}
+                      onChange={(event) => setLateFeePerDay(event.target.value)}
+                      required
+                    />
+                    <span>The rental period starts when you approve a request. Each started overdue day incurs this fee.</span>
+                  </label>
+                )}
+
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  aria-label={listingType === "rent" ? "Rental price per day" : "Sale price"}
+                  placeholder={listingType === "rent" ? "Rental price per day" : "Sale price"}
+                  value={itemPrice}
+                  onChange={(e) => setItemPrice(e.target.value)}
+                />
+
+                <input
+                  type="file"
+                  accept="image/*"
+                  required
+                  onChange={(e) => {
+                    setSelectedImage(e.target.files?.[0] || null);
+                    setImageCheckStatus("");
+                    setImageCheckState("");
+                  }}
+                />
+
+                {selectedImage && (
+                  <img
+                    src={URL.createObjectURL(selectedImage)}
+                    alt="Selected item preview"
+                    className="selected-image-preview"
+                  />
+                )}
+                {imageCheckStatus && (
+                  <p className={`image-check-status ${imageCheckState}`} role="status">
+                    {imageCheckStatus}
+                  </p>
+                )}
+
+                <button className="submit-btn" onClick={addItem} disabled={addingItem}>
+                  {addingItem ? "Checking photo..." : "Add Item"}
                 </button>
               </div>
             )}
 
-            {/* BROWSE ITEMS (EXCEPT OWN ITEMS) */}
-           {section === "items" && (
-  <div className="user-box">
-    <h2>Available Items</h2>
+            {section === "items" && (
+              <div className="user-box table-box">
+                <h2>Available Items</h2>
 
-    <table className="user-table">
-      <thead>
-        <tr>
-          <th>Item</th>
-          <th>Description</th>
-          <th>Posted By</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {items.map((i, idx) => (
-          <tr key={idx}>
-            <td>{i.item_name}</td>
-            <td>{i.description}</td>
-            <td>{i.username}</td>
-            <td>
-              <button
-                className="submit-btn"
-                disabled={hasRequested(i.id)}
-                onClick={() => requestItem(i.id)}
-              >
-                {hasRequested(i.id) ? "Requested" : "Request"}
-              </button>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-)}
-
-                
-
-            {/* MY ITEMS + REQUESTS */}
-            {section === "myitems" && (
-              <div className="user-box">
-                <h2>My Items</h2>
-
-                <table className="user-table">
-                  <thead>
-                    <tr>
-                      <th>Item</th>
-                      <th>Description</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {myItems.map((i, idx) => (
-                      <tr key={idx}>
-                        <td>{i.item_name}</td>
-                        <td>{i.description}</td>
-                        <td>{i.status}</td>
+                <div className="table-wrap">
+                  <table className="user-table">
+                    <thead>
+                      <tr>
+                        <th>Image</th>
+                        <th>Item</th>
+                        <th>Description</th>
+                        <th>Listing terms</th>
+                        <th>Posted By</th>
+                        <th>Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
 
-                <h3>Item Requests</h3>
-
-                <table className="user-table">
-                  <thead>
-                    <tr>
-                      <th>Item</th>
-                      <th>Requester</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {requests.map((r, i) => (
-                      <tr key={i}>
-                        <td>{r.item_name}</td>
-                        <td>{r.requester}</td>
-                        <td>{r.status}</td>
-                        <td>
-                          {r.status === "pending" && (
-                            <>
-                              <button onClick={() => updateRequest(r.id, "approved")}>
-                                Approve
-                              </button>
-                              <button onClick={() => updateRequest(r.id, "rejected")}>
-                                Reject
-                              </button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    <tbody>
+                      {items.map((i, idx) => (
+                        <tr key={idx}>
+                          <td>
+                            {i.image_url ? (
+                              <img
+                                src={imageSource(i.image_url)}
+                                alt={i.item_name}
+                                className="item-thumb"
+                              />
+                            ) : (
+                              <div className="thumb-placeholder">No image</div>
+                            )}
+                          </td>
+                          <td>{i.item_name}</td>
+                          <td>{i.description}</td>
+                          <td><span className={`price-tag ${i.listing_type === "rent" ? "rental-price-tag" : ""}`}>
+                            {i.listing_type === "rent" ? "Rent · " : "Sale · "}{formatListingPrice(i)}
+                            {i.listing_type === "rent" && ` · Late fee ₹${Number(i.late_fee_per_day || 0).toFixed(2)} per started overdue day`}
+                          </span></td>
+                          <td>{i.username}</td>
+                          <td>
+                            {i.listing_type === "rent" && (
+                              <label className="rental-days-control">
+                                Days
+                                <input
+                                  type="number"
+                                  min="1"
+                                  step="1"
+                                  aria-label={`Rental days for ${i.item_name}`}
+                                  value={rentalDurations[i.id] || ""}
+                                  onChange={(event) => setRentalDurations({ ...rentalDurations, [i.id]: event.target.value })}
+                                />
+                              </label>
+                            )}
+                            <button
+                              className="submit-btn"
+                              disabled={hasRequested(i.id)}
+                              onClick={() => requestItem(i)}
+                            >
+                              {hasRequested(i.id) ? "Requested" : "Request"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
-           
-           {/* REQUESTED ITEMS (MY REQUEST STATUS) */}
-      {section === "requested" && (
-        <div className="user-box">
-          <h2>My Requested Items</h2>
 
-          <table className="user-table">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Owner</th>
-                <th>Status</th>
-                <th>Contact</th>
-              </tr>
-            </thead>
-              <tbody>
-                {requestedItems.map((r, i) => (
-                  <tr key={i}>
-                    <td>{r.item_name}</td>
-                    <td>{r.owner}</td>
-                    <td>{r.status}</td>
+            {section === "myitems" && (
+              <div className="user-box table-box">
+                <h2>My Items</h2>
 
-                    <td>
-                      {r.status === "approved" ? (
-                        <>
-                          📞 {r.owner_mobile}
-                          <br />
-                          📍 {r.owner_address}
-                        </>
-                      ) : (
-                        "Not available"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                <div className="table-wrap">
+                  <table className="user-table">
+                    <thead>
+                      <tr>
+                        <th>Image</th>
+                        <th>Item</th>
+                        <th>Description</th>
+                        <th>Listing terms</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {myItems.map((i, idx) => (
+                        <tr key={idx}>
+                          <td>
+                            {i.image_url ? (
+                              <img
+                                src={imageSource(i.image_url)}
+                                alt={i.item_name}
+                                className="item-thumb"
+                              />
+                            ) : (
+                              <div className="thumb-placeholder">No image</div>
+                            )}
+                          </td>
+                          <td>{i.item_name}</td>
+                          <td>{i.description}</td>
+                          <td><span className="price-tag">{formatListingPrice(i)}</span></td>
+                          <td><span className="status-badge">{i.status}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <h3 className="section-subtitle">Item Requests</h3>
+
+                <div className="table-wrap">
+                  <table className="user-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th>Rental duration</th>
+                        <th>Amount</th>
+                        <th>Requester</th>
+                        <th>Status</th>
+                        <th>Return</th>
+                        <th>Late fee</th>
+                        <th>Payment</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {requests.map((r, i) => (
+                        <tr key={i}>
+                          <td>{r.item_name}</td>
+                          <td>{r.listing_type === "rent" ? `${r.rental_days} day(s) requested` : "Sale"}</td>
+                          <td>{formatRequestTotal(r)}</td>
+                          <td>{r.requester}</td>
+                          <td><span className="status-badge">{r.status}</span></td>
+                          <td>
+                            {formatReturnStatus(r)}
+                            {r.listing_type === "rent" && r.status === "approved" && !r.returned_at && (
+                              <button className="secondary-btn rental-return-btn" onClick={() => markRentalReturned(r.id)}>
+                                Mark returned
+                              </button>
+                            )}
+                          </td>
+                          <td>
+                            {r.late_fee_amount > 0 ? (
+                              <div className="payment-actions">
+                                <span className={`payment-status ${r.late_fee_status || "unpaid"}`}>
+                                  ₹{Number(r.late_fee_amount).toFixed(2)} · {r.returned_at ? (r.late_fee_status || "unpaid") : "accruing"}
+                                </span>
+                                {r.returned_at && r.late_fee_status === "paid" && (
+                                  <button className="secondary-btn" onClick={() => updateLateFee(r.id, "received")}>
+                                    Confirm fee received
+                                  </button>
+                                )}
+                              </div>
+                            ) : "—"}
+                          </td>
+                          <td><span className={`payment-status ${r.payment_status || "unpaid"}`}>{r.payment_status || "unpaid"}</span></td>
+                          <td>
+                            {r.status === "pending" && (
+                              <div className="inline-actions">
+                                <button className="secondary-btn" onClick={() => updateRequest(r.id, "approved")}>
+                                  Approve
+                                </button>
+                                <button className="danger-btn" onClick={() => updateRequest(r.id, "rejected")}>
+                                  Reject
+                                </button>
+                              </div>
+                            )}
+                            {r.status === "approved" && r.payment_status === "paid" && (
+                              <button className="secondary-btn" onClick={() => updatePayment(r.id, "received")}>
+                                Confirm received
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {section === "requested" && (
+              <div className="user-box table-box">
+                <h2>My Requested Items</h2>
+
+                <div className="table-wrap">
+                  <table className="user-table">
+                    <thead>
+                      <tr>
+                        <th>Item</th>
+                        <th>Rental duration</th>
+                        <th>Amount</th>
+                        <th>Owner</th>
+                        <th>Status</th>
+                        <th>Return</th>
+                        <th>Late fee</th>
+                        <th>Payment</th>
+                        <th>Contact</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {requestedItems.map((r, i) => (
+                        <tr key={i}>
+                          <td>{r.item_name}</td>
+                          <td>{r.listing_type === "rent" ? `${r.rental_days} day(s) requested` : "Sale"}</td>
+                          <td>{formatRequestTotal(r)}</td>
+                          <td>{r.owner}</td>
+                          <td><span className="status-badge">{r.status}</span></td>
+                          <td>{formatReturnStatus(r)}</td>
+                          <td>
+                            {r.late_fee_amount > 0 ? (
+                              <div className="payment-actions">
+                                <span className={`payment-status ${r.late_fee_status || "unpaid"}`}>
+                                  ₹{Number(r.late_fee_amount).toFixed(2)} · {r.returned_at ? (r.late_fee_status || "unpaid") : "accruing"}
+                                </span>
+                                {r.returned_at && r.late_fee_status === "unpaid" && (
+                                  <button className="secondary-btn" onClick={() => updateLateFee(r.request_id, "paid")}>
+                                    I&apos;ve paid late fee
+                                  </button>
+                                )}
+                              </div>
+                            ) : "—"}
+                          </td>
+                          <td>
+                            {r.status === "approved" ? (
+                              <div className="payment-actions">
+                                <span className={`payment-status ${r.payment_status || "unpaid"}`}>
+                                  {r.payment_status || "unpaid"}
+                                </span>
+                                {(!r.payment_status || r.payment_status === "unpaid") && (
+                                  <button className="secondary-btn" onClick={() => updatePayment(r.request_id, "paid")}>
+                                    I&apos;ve paid
+                                  </button>
+                                )}
+                              </div>
+                            ) : "Not available"}
+                          </td>
+                          <td>
+                            {r.status === "approved" ? (
+                              <>
+                                <span>Arrange payment directly with the owner; payments are not processed here.</span>
+                                <br />
+                                📞 {r.owner_mobile}
+                                <br />
+                                📍 {r.owner_address}
+                              </>
+                            ) : (
+                              "Not available"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {section === "chat" && (
+              <div className="user-box table-box chat-box">
+                <div className="chat-heading">
+                  <div>
+                    <h2>Exchange Chat</h2>
+                    <p>Chat is available for requests approved by the item owner.</p>
+                  </div>
+                  <button className="secondary-btn" onClick={loadChatConversations} aria-label="Refresh conversations">
+                    Refresh
+                  </button>
+                </div>
+                <div className="chat-layout">
+                  <nav className="chat-conversations" aria-label="Approved item conversations">
+                    {chatConversations.length ? chatConversations.map((conversation) => (
+                      <button
+                        className={`chat-conversation ${activeChatId === conversation.request_id ? "selected" : ""}`}
+                        key={conversation.request_id}
+                        onClick={() => {
+                          setActiveChatId(conversation.request_id);
+                          setChatMessages([]);
+                        }}
+                      >
+                        <strong>{conversation.item_name}</strong>
+                        <span>with {conversation.other_user}</span>
+                        <small>{conversation.latest_message || "Start the conversation"}</small>
+                      </button>
+                    )) : (
+                      <p className="chat-empty-list">No approved exchanges yet.</p>
+                    )}
+                  </nav>
+
+                  <section className="chat-thread" aria-label="Conversation">
+                    {activeChatId ? (
+                      <>
+                        <div className="chat-message-list" aria-live="polite">
+                          {chatMessages.length ? chatMessages.map((message) => (
+                            <article className={`chat-message ${message.sender === username ? "mine" : "theirs"}`} key={message.id}>
+                              <span>{message.sender}</span>
+                              <p>{message.message}</p>
+                              <time>{new Date(`${message.created_at}Z`).toLocaleString()}</time>
+                            </article>
+                          )) : <p className="chat-thread-empty">No messages yet. Say hello to arrange the exchange.</p>}
+                        </div>
+                        <form className="chat-compose" onSubmit={sendChatMessage}>
+                          <textarea
+                            aria-label="Message"
+                            maxLength={2000}
+                            placeholder="Write a message..."
+                            value={chatDraft}
+                            onChange={(event) => setChatDraft(event.target.value)}
+                          />
+                          <button className="submit-btn" type="submit" disabled={!chatDraft.trim() || sendingMessage}>
+                            {sendingMessage ? "Sending..." : "Send"}
+                          </button>
+                        </form>
+                      </>
+                    ) : (
+                      <p className="chat-thread-empty">Choose an approved exchange to open its chat.</p>
+                    )}
+                  </section>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       </main>

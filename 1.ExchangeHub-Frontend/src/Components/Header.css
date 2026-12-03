@@ -1,22 +1,98 @@
-header{
-    width:100%;
-    height:70px;
-    box-sizing: border-box;
-    background:
-    radial-gradient(circle at top left, #54a5f5, transparent 60%),
-    linear-gradient(120deg, #a9f576, #6787b0);
-    display:flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-left: 2rem;
-    padding-right: 7rem;
-    position: fixed;
-    top:0;
-    z-index: 100;
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  width: 100%;
+  min-height: 76px;
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 4.5rem;
+  background: rgba(8, 52, 36, 0.82);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 30px rgba(4, 29, 19, 0.16);
 }
-.components a{
-    padding-left: 2rem;
-    text-decoration: none; 
-    color: black;
+
+.brand-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
 }
-a:hover{color:rgb(8, 247, 175);}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #a7f3d0, #34d399);
+  box-shadow: 0 10px 24px rgba(52, 211, 153, 0.35);
+  font-size: 1.4rem;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  color: #f5fff9;
+}
+
+.brand-name {
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.brand-copy small {
+  color: rgba(245, 255, 249, 0.75);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.components {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.components a {
+  padding: 0.8rem 1.1rem;
+  border-radius: 999px;
+  text-decoration: none;
+  color: rgba(236, 253, 245, 0.9);
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.components a:hover,
+.components a.active {
+  color: #0d3b2a;
+  background: rgba(167, 243, 208, 0.9);
+  box-shadow: 0 8px 18px rgba(167, 243, 208, 0.25);
+}
+
+@media (max-width: 720px) {
+  .site-header {
+    padding: 1rem 1.2rem;
+    flex-direction: column;
+    gap: 0.9rem;
+    min-height: auto;
+  }
+
+  .brand-name {
+    font-size: 1.1rem;
+  }
+
+  .components {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .components a {
+    flex: 1;
+    text-align: center;
+  }
+}
