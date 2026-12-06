@@ -5,14 +5,14 @@
 
 .user-sidebar {
   width: 240px;
-  background: linear-gradient(180deg, #1d4ed8, #1e3a8a);
+  background: linear-gradient(180deg, #285745, #1b4338);
   padding: 20px 16px;
   display: flex;
   flex-direction: column;
   position: fixed;
   left: 0;
-  top: 72px;
-  height: calc(100vh - 72px);
+  top: 78px;
+  height: calc(100vh - 78px);
   box-shadow: 8px 0 30px rgba(17, 24, 39, 0.12);
 }
 
@@ -61,7 +61,7 @@
 
 .user-sidebar .active {
   background: rgba(255, 255, 255, 0.94);
-  color: #1e3a8a;
+  color: #1b4338;
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
 }
 
@@ -73,7 +73,7 @@
 }
 
 .user-hero {
-  background: linear-gradient(135deg, #eff6ff, #e0f2fe);
+  background: linear-gradient(135deg, #e8eed7, #f3e9d6);
   border: 1px solid rgba(37, 99, 235, 0.08);
   border-radius: 20px;
   padding: 28px 30px;
@@ -90,25 +90,25 @@
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #1d4ed8;
+  color: #285745;
   font-weight: 700;
 }
 
 .hero-copy h2 {
   margin: 0 0 8px;
   font-size: clamp(1.8rem, 2vw, 2.6rem);
-  color: #0f172a;
+  color: #25483b;
 }
 
 .hero-copy p {
   margin: 0;
-  color: #475569;
+  color: #6e796e;
   max-width: 560px;
 }
 
 .primary-action {
   border: none;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  background: linear-gradient(135deg, #426a4f, #285745);
   color: white;
   padding: 14px 20px;
   border-radius: 12px;
@@ -144,12 +144,12 @@
   margin-bottom: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #64748b;
+  color: #889184;
   font-weight: 700;
 }
 
 .metric-card strong {
-  color: #0f172a;
+  color: #25483b;
   font-size: clamp(1.8rem, 2vw, 2.3rem);
 }
 
@@ -166,7 +166,7 @@
 .user-box h2,
 .section-subtitle {
   margin: 0 0 20px;
-  color: #0f172a;
+  color: #25483b;
   font-size: clamp(1.5rem, 2vw, 2rem);
 }
 
@@ -189,8 +189,8 @@
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  background: #dbeafe;
-  color: #1e3a8a;
+  background: #e3edce;
+  color: #1b4338;
   font-size: 28px;
   font-weight: 800;
 }
@@ -212,7 +212,7 @@
 .profile-title-copy p,
 .profile-photo-hint {
   margin: 0;
-  color: #64748b;
+  color: #889184;
   font-size: 13px;
 }
 
@@ -224,7 +224,7 @@
 }
 
 .profile-edit-btn {
-  background: #1d4ed8;
+  background: #285745;
   color: white;
 }
 
@@ -241,7 +241,7 @@
 .profile-edit-form label {
   display: grid;
   gap: 7px;
-  color: #334155;
+  color: #4d6354;
   font-size: 14px;
   font-weight: 700;
 }
@@ -296,7 +296,7 @@
 .user-box input:focus,
 .user-box textarea:focus,
 .user-box select:focus {
-  border-color: #3b82f6;
+  border-color: #a2b879;
   outline: none;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
 }
@@ -310,7 +310,7 @@
   display: grid;
   gap: 7px;
   margin-bottom: 16px;
-  color: #334155;
+  color: #4d6354;
   font-size: 14px;
   font-weight: 700;
 }
@@ -328,7 +328,7 @@
   display: grid;
   gap: 7px;
   margin-bottom: 16px;
-  color: #334155;
+  color: #4d6354;
   font-size: 14px;
   font-weight: 700;
 }
@@ -338,7 +338,7 @@
 }
 
 .rental-fee-field span {
-  color: #64748b;
+  color: #889184;
   font-size: 12px;
   font-weight: 400;
 }
@@ -347,7 +347,7 @@
   display: grid;
   justify-items: center;
   gap: 4px;
-  color: #475569;
+  color: #6e796e;
   font-size: 12px;
   font-weight: 700;
 }
@@ -421,7 +421,7 @@
   padding: 16px 12px;
   border-bottom: 1px solid #e2e8f0;
   text-align: center;
-  color: #1f2937;
+  color: #455e4d;
 }
 
 .user-table tbody tr:hover {
@@ -502,7 +502,7 @@
   justify-content: center;
   border-radius: 12px;
   background: #e2e8f0;
-  color: #64748b;
+  color: #889184;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -521,7 +521,7 @@
 
 .image-screening-note {
   margin: -8px 0 14px;
-  color: #64748b;
+  color: #889184;
   font-size: 13px;
   line-height: 1.5;
 }
@@ -534,7 +534,7 @@
 }
 
 .image-check-status.checking {
-  color: #1d4ed8;
+  color: #285745;
 }
 
 .image-check-status.passed {
@@ -565,7 +565,7 @@
 }
 
 .secondary-btn {
-  background: linear-gradient(135deg, #16a34a, #22c55e);
+  background: linear-gradient(135deg, #466d46, #8cb46a);
 }
 
 .danger-btn {
@@ -591,7 +591,7 @@
 .chat-heading p,
 .chat-empty-list,
 .chat-thread-empty {
-  color: #64748b;
+  color: #889184;
   margin: 0;
 }
 
@@ -619,7 +619,7 @@
   border: 1px solid transparent !important;
   border-radius: 8px;
   background: transparent;
-  color: #1f2937;
+  color: #455e4d;
   text-align: left;
 }
 
@@ -631,7 +631,7 @@
 .chat-conversation span,
 .chat-conversation small {
   overflow: hidden;
-  color: #64748b;
+  color: #889184;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -675,7 +675,7 @@
 .chat-message span,
 .chat-message time {
   display: block;
-  color: #64748b;
+  color: #889184;
   font-size: 11px;
 }
 

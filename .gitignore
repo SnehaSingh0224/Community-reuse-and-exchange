@@ -1,0 +1,16 @@
+# Local development data and credentials
+2..ExchangeHub-Backend/db.sqlite3
+2..ExchangeHub-Backend/.env
+2..ExchangeHub-Backend/static/uploads/
+1.ExchangeHub-Frontend/.env
+1.ExchangeHub-Frontend/.env.local
+1.ExchangeHub-Frontend/.env.*.local
+
+# Python and tooling output
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# OS metadata
+.DS_Store

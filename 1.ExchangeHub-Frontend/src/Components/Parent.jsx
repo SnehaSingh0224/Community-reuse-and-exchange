@@ -1,12 +1,12 @@
 import "./Parent.css";
-import axios from "axios";
+import api from "../api";
 import { NavLink } from "react-router-dom";
 import { useEffect, useState } from "react";
 
 const Parent = () => {
   const [parent, setParent] = useState(null);
   const [activeSection, setActiveSection] = useState("dashboard");
-  
+
   const [children, setChildren] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [grades, setGrades] = useState([]);
@@ -16,29 +16,29 @@ const Parent = () => {
   // Load Staff Details
   const loadParent = async () => {
     const username = localStorage.getItem("username");
-    const res = await axios.get(
+    const res = await api.get(
       `/api/parentdetails/?username=${username}`
     );
     setParent(res.data.parent);
   };
- 
+
   const loadChildren = async () => {
   const username = localStorage.getItem("username");
-  const res = await axios.get(
+  const res = await api.get(
     `/api/parent/children/?username=${username}`
   );
   setChildren(res.data.children || []);
 };
- 
+
 const loadAttendance = async (student_id) => {
-  const res = await axios.get(
+  const res = await api.get(
     `/api/parent/child-attendance/?student_id=${student_id}`
     );
   setAttendance(res.data.attendance || []);
 };
 
 const loadGrades = async (student_id) => {
-  const res = await axios.get(
+  const res = await api.get(
     `/api/parent/child-grades/?student_id=${student_id}`
   );
   setGrades(res.data.grades || []);
@@ -63,7 +63,7 @@ const loadGrades = async (student_id) => {
       </header>
       <main >
         <div className="staff-layout2">
-    
+
         <aside className="sidebar2">
           <button
             className={activeSection === "profile" ? "active" : ""}
@@ -148,7 +148,7 @@ const loadGrades = async (student_id) => {
     </table>
   </div>
 )}
- 
+
  {activeSection === "childProgress" && selectedChild && (
   <div className="section-box2">
     <h2>{selectedChild.username}'s Progress</h2>

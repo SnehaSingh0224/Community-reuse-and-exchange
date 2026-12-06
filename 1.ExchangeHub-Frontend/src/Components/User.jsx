@@ -1,5 +1,5 @@
 import "./User.css";
-import axios from "axios";
+import api from "../api";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 
@@ -35,7 +35,7 @@ const User = () => {
   const [profilePreview, setProfilePreview] = useState("");
 
   const imageSource = (path) =>
-    path?.startsWith("http") ? path : path ? `${window.location.origin}${path}` : "";
+    path?.startsWith("http") ? path : path ? `${import.meta.env.VITE_API_URL || ""}${path}` : "";
   const formatListingPrice = (item) => {
     const price = Number(item.price || 0).toFixed(2);
     return item.listing_type === "rent" ? `₹${price} / day` : `₹${price}`;
@@ -63,7 +63,7 @@ const User = () => {
   const loadUser = async () => {
     if (!username) return;
 
-    const res = await axios.get(
+    const res = await api.get(
       `/api/userdetails/?username=${username}`
     );
     setUser(res.data.user);
@@ -86,7 +86,7 @@ const User = () => {
     }
 
     try {
-      await axios.post("/api/user/profile/", formData, {
+      await api.post("/api/user/profile/", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       await loadUser();
@@ -102,7 +102,7 @@ const User = () => {
   const loadItems = async () => {
   if (!username) return;
 
-  const res = await axios.get(
+  const res = await api.get(
     `/api/items/?username=${username}`
   );
 
@@ -112,7 +112,7 @@ const User = () => {
   const loadMyItems = async () => {
     if (!username) return;
 
-    const res = await axios.get(
+    const res = await api.get(
       `/api/user/my-items/?username=${username}`
     );
     setMyItems(res.data.items || []);
@@ -120,7 +120,7 @@ const User = () => {
 
   /* ================= LOAD REQUESTS (OWNER SIDE) ================= */
   const loadRequests = async () => {
-    const res = await axios.get(
+    const res = await api.get(
       `/api/item-requests/?username=${username}`
     );
     setRequests(res.data.requests || []);
@@ -157,7 +157,7 @@ const User = () => {
     setImageCheckStatus(selectedImage ? "Screening photo for prohibited items..." : "");
     setImageCheckState(selectedImage ? "checking" : "");
     try {
-      await axios.post("/api/add-item/", formData, {
+      await api.post("/api/add-item/", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
@@ -200,7 +200,7 @@ const User = () => {
     }
 
     try {
-      await axios.post("/api/request-item/", {
+      await api.post("/api/request-item/", {
         username,
         item_id: item.id,
         ...(item.listing_type === "rent" ? { rental_days: rentalDays } : {}),
@@ -217,7 +217,7 @@ const User = () => {
   /* ================= APPROVE / REJECT REQUEST ================= */
   const updateRequest = async (id, status) => {
     try {
-      await axios.post("/api/update-request/", {
+      await api.post("/api/update-request/", {
         request_id: id,
         username,
         status,
@@ -230,7 +230,7 @@ const User = () => {
 
   const updatePayment = async (requestId, action) => {
     try {
-      await axios.post("/api/update-payment/", {
+      await api.post("/api/update-payment/", {
         request_id: requestId,
         username,
         action,
@@ -243,7 +243,7 @@ const User = () => {
 
   const markRentalReturned = async (requestId) => {
     try {
-      await axios.post("/api/mark-rental-returned/", { request_id: requestId, username });
+      await api.post("/api/mark-rental-returned/", { request_id: requestId, username });
       await Promise.all([loadRequests(), loadRequestedItems()]);
     } catch (error) {
       alert(error.response?.data?.error || "Could not record the rental return");
@@ -252,7 +252,7 @@ const User = () => {
 
   const updateLateFee = async (requestId, action) => {
     try {
-      await axios.post("/api/update-late-fee/", { request_id: requestId, username, action });
+      await api.post("/api/update-late-fee/", { request_id: requestId, username, action });
       await Promise.all([loadRequests(), loadRequestedItems()]);
     } catch (error) {
       alert(error.response?.data?.error || "Could not update the late-fee status");
@@ -262,7 +262,7 @@ const User = () => {
   const loadRequestedItems = async () => {
   if (!username) return;
 
-  const res = await axios.get(
+  const res = await api.get(
     `/api/user/requested-items/?username=${username}`
   );
 
@@ -271,13 +271,13 @@ const User = () => {
 
   const loadChatConversations = async () => {
     if (!username) return;
-    const res = await axios.get("/api/chat/", { params: { username } });
+    const res = await api.get("/api/chat/", { params: { username } });
     setChatConversations(res.data.conversations || []);
   };
 
   const loadChatMessages = async (requestId) => {
     if (!username || !requestId) return;
-    const res = await axios.get("/api/chat/messages/", {
+    const res = await api.get("/api/chat/messages/", {
       params: { username, request_id: requestId },
     });
     setChatMessages(res.data.messages || []);
@@ -290,7 +290,7 @@ const User = () => {
 
     setSendingMessage(true);
     try {
-      await axios.post("/api/chat/messages/", {
+      await api.post("/api/chat/messages/", {
         username,
         request_id: activeChatId,
         message,
@@ -321,7 +321,7 @@ const hasRequested = (itemId) => {
     if (section !== "chat" || !username) return;
 
     let cancelled = false;
-    axios.get("/api/chat/", { params: { username } })
+    api.get("/api/chat/", { params: { username } })
       .then((res) => {
         if (!cancelled) setChatConversations(res.data.conversations || []);
       })
@@ -340,7 +340,7 @@ const hasRequested = (itemId) => {
     let cancelled = false;
     const refreshMessages = async () => {
       try {
-        const res = await axios.get("/api/chat/messages/", {
+        const res = await api.get("/api/chat/messages/", {
           params: { username, request_id: activeChatId },
         });
         if (!cancelled) setChatMessages(res.data.messages || []);
@@ -477,7 +477,7 @@ const hasRequested = (itemId) => {
                   </div>
                   <div className="profile-title-copy">
                     <h2>My Profile</h2>
-                    <p>Manage your contact details and profile photo.</p>
+                    <p>Manage your neighbourhood details and profile photo.</p>
                   </div>
                   {!editingProfile && (
                     <button className="profile-edit-btn" onClick={() => setEditingProfile(true)}>
@@ -493,8 +493,8 @@ const hasRequested = (itemId) => {
                       <input
                         type="email"
                         value={profileForm.email}
-                        onChange={(event) => setProfileForm({ ...profileForm, email: event.target.value })}
-                        required
+                        readOnly
+                        aria-describedby="verified-contact-help"
                       />
                     </label>
                     <label>
@@ -502,10 +502,11 @@ const hasRequested = (itemId) => {
                       <input
                         type="tel"
                         value={profileForm.mobile}
-                        onChange={(event) => setProfileForm({ ...profileForm, mobile: event.target.value })}
-                        required
+                        readOnly
+                        aria-describedby="verified-contact-help"
                       />
                     </label>
+                    <p id="verified-contact-help" className="verified-contact-help">Email and phone are verified when you sign up. Contact changes will need a new verification step.</p>
                     <label>
                       Address
                       <textarea
@@ -557,7 +558,7 @@ const hasRequested = (itemId) => {
               <div className="user-box form-box">
                 <h2>Add Item</h2>
                 <p className="image-screening-note">
-                  An item photo is required. Google Cloud Vision checks for prohibited items and verifies the photo matches the item name before listing.
+                  An item photo is required. Automated screening checks for drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods, then compares the photo with the listing name. It can miss or mislabel items, so review each listing carefully.
                 </p>
 
                 <input

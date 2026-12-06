@@ -1,5 +1,6 @@
 from pathlib import Path
 from datetime import datetime, timedelta, timezone as datetime_timezone
+from functools import wraps
 from math import ceil
 import base64
 import json
@@ -10,7 +11,7 @@ import uuid
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from django.core import signing
+from django.conf import settings
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
@@ -19,7 +20,13 @@ DB_PATH = BASE_DIR / "db.sqlite3"
 UPLOAD_DIR = BASE_DIR / "static" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
-ADMIN_CHAT_TOKEN_SALT = "admin-chat-access"
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+USING_POSTGRES = DATABASE_URL.startswith(("postgres://", "postgresql://"))
+FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+FIREBASE_STORAGE_BUCKET = os.environ.get("FIREBASE_STORAGE_BUCKET", "").strip()
+FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+_google_auth_request = None
 PROHIBITED_IMAGE_LABELS = {
     "illicit drugs": {
         "cannabis",
@@ -57,6 +64,15 @@ PROHIBITED_IMAGE_LABELS = {
         "sword",
         "weapon",
     },
+    "alcohol products": {
+        "alcohol", "alcoholic beverage", "beer", "beer bottle", "bourbon",
+        "brandy", "champagne", "cider", "liquor", "rum", "spirit",
+        "vodka", "whiskey", "whisky", "wine", "wine bottle",
+    },
+    "counterfeit goods": {
+        "counterfeit", "fake goods", "forgery", "imitation goods", "knockoff",
+        "replica",
+    },
 }
 ITEM_NAME_STOPWORDS = {
     "a", "an", "and", "condition", "for", "good", "item", "new", "of",
@@ -92,8 +108,14 @@ def detect_prohibited_items(file_obj):
         raise VisionConfigurationError("Image screening is not configured. Contact the site administrator.")
     if file_obj.size > MAX_IMAGE_SIZE:
         raise ValueError("Images must be 10 MB or smaller.")
-    if not (file_obj.content_type or "").startswith("image/"):
-        raise ValueError("Upload an image file to create a listing.")
+    extension = os.path.splitext(file_obj.name)[1].lower()
+    allowed_types = {
+        "image/jpeg": {".jpg", ".jpeg"},
+        "image/png": {".png"},
+        "image/webp": {".webp"},
+    }
+    if extension not in allowed_types.get(file_obj.content_type, set()):
+        raise ValueError("Upload a JPG, PNG, or WebP photo to create a listing.")
 
     image_bytes = file_obj.read()
     file_obj.seek(0)
@@ -155,12 +177,60 @@ def item_name_matches_image(item_name, labels):
     return bool(item_tokens & label_tokens)
 
 
-def save_uploaded_image(file_obj):
+class StorageConfigurationError(Exception):
+    pass
+
+
+def get_storage_bucket():
+    if not FIREBASE_STORAGE_BUCKET or not FIREBASE_SERVICE_ACCOUNT_JSON:
+        return None
+    try:
+        from google.cloud import storage
+        from google.oauth2 import service_account
+
+        service_account_info = json.loads(FIREBASE_SERVICE_ACCOUNT_JSON)
+        credentials = service_account.Credentials.from_service_account_info(service_account_info)
+        client = storage.Client(project=FIREBASE_PROJECT_ID or service_account_info.get("project_id"), credentials=credentials)
+        return client.bucket(FIREBASE_STORAGE_BUCKET)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise StorageConfigurationError("Cloud image storage is not configured correctly.") from exc
+
+
+def resolve_image_url(image_path):
+    if not image_path or not image_path.startswith("gs://"):
+        return image_path or ""
+    bucket_name, _, object_name = image_path[5:].partition("/")
+    bucket = get_storage_bucket()
+    if not bucket:
+        return ""
+    try:
+        blob = bucket.blob(object_name)
+        return blob.generate_signed_url(
+            version="v4",
+            expiration=timedelta(hours=1),
+            method="GET",
+            bucket_bound_hostname=None,
+        ) if bucket.name == bucket_name else ""
+    except Exception:
+        return ""
+
+
+def save_uploaded_image(file_obj, image_kind="listings"):
     if file_obj is None:
         return ""
 
     extension = os.path.splitext(file_obj.name)[1] or ".jpg"
     filename = f"{uuid.uuid4().hex}{extension}"
+    bucket = get_storage_bucket()
+    if bucket:
+        object_name = f"uploads/{image_kind}/{filename}"
+        blob = bucket.blob(object_name)
+        file_obj.seek(0)
+        blob.upload_from_file(file_obj, rewind=True, content_type=file_obj.content_type)
+        return f"gs://{bucket.name}/{object_name}"
+    if os.environ.get("VERCEL"):
+        raise StorageConfigurationError("Cloud image storage is required to publish uploads.")
+
     file_path = UPLOAD_DIR / filename
     with open(file_path, "wb+") as destination:
         for chunk in file_obj.chunks():
@@ -173,43 +243,93 @@ def ensure_table_column(table_name, column_name, column_def):
     con = get_db_connection()
     with con:
         cur = con.cursor()
-        cur.execute(f"PRAGMA table_info({table_name})")
-        columns = [row[1] for row in cur.fetchall()]
-        if column_name not in columns:
-            cur.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_def}")
+        if USING_POSTGRES:
+            cur.execute(f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {column_name} {column_def}")
+        else:
+            cur.execute(f"PRAGMA table_info({table_name})")
+            columns = [row[1] for row in cur.fetchall()]
+            if column_name not in columns:
+                cur.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_def}")
 
 
 # ================= DATABASE CONNECTION =================
 def get_db_connection():
+    if USING_POSTGRES:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        return CompatibleConnection(psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10))
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     return con
 
 
+class CompatibleCursor:
+    """Keep the existing qmark SQL portable to PostgreSQL."""
+
+    def __init__(self, cursor):
+        self.cursor = cursor
+
+    def execute(self, query, parameters=()):
+        if USING_POSTGRES:
+            query = query.replace("?", "%s")
+        self.cursor.execute(query, parameters)
+        return self
+
+    def __getattr__(self, name):
+        return getattr(self.cursor, name)
+
+
+class CompatibleConnection:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def cursor(self):
+        return CompatibleCursor(self.connection.cursor())
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return self.connection.__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.connection.close()
+
+    def __getattr__(self, name):
+        return getattr(self.connection, name)
+
+
 def init_db():
     con = get_db_connection()
+    id_column = "SERIAL PRIMARY KEY" if USING_POSTGRES else "INTEGER PRIMARY KEY AUTOINCREMENT"
     with con:
         cur = con.cursor()
         cur.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS users1 (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_column},
                 username TEXT NOT NULL UNIQUE,
                 email TEXT NOT NULL UNIQUE,
-                password TEXT NOT NULL,
+                password TEXT NOT NULL DEFAULT '',
                 mobile TEXT NOT NULL,
                 address TEXT NOT NULL,
                 profile_image TEXT DEFAULT '',
                 role TEXT NOT NULL DEFAULT 'user',
-                approved INTEGER DEFAULT 0
+                approved INTEGER DEFAULT 0,
+                firebase_uid TEXT
             )
             """
         )
+        con.commit()
         ensure_table_column("users1", "profile_image", "TEXT DEFAULT ''")
+        ensure_table_column("users1", "firebase_uid", "TEXT")
+        cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS users1_firebase_uid_unique ON users1(firebase_uid)")
         cur.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_column},
                 user_id INTEGER,
                 item_name TEXT,
                 description TEXT,
@@ -220,14 +340,15 @@ def init_db():
             )
             """
         )
+        con.commit()
         ensure_table_column("items", "price", "REAL DEFAULT 0")
         ensure_table_column("items", "image_url", "TEXT DEFAULT ''")
         ensure_table_column("items", "listing_type", "TEXT DEFAULT 'sale'")
         ensure_table_column("items", "late_fee_per_day", "REAL DEFAULT 0")
         cur.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS item_requests (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_column},
                 item_id INTEGER,
                 requester_id INTEGER,
                 owner_id INTEGER,
@@ -236,15 +357,16 @@ def init_db():
             )
             """
         )
+        con.commit()
         ensure_table_column("item_requests", "payment_status", "TEXT DEFAULT 'unpaid'")
         ensure_table_column("item_requests", "rental_days", "INTEGER")
         ensure_table_column("item_requests", "approved_at", "TIMESTAMP")
         ensure_table_column("item_requests", "returned_at", "TIMESTAMP")
         ensure_table_column("item_requests", "late_fee_status", "TEXT DEFAULT 'unpaid'")
         cur.execute(
-            """
+            f"""
             CREATE TABLE IF NOT EXISTS chat_messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {id_column},
                 request_id INTEGER NOT NULL,
                 sender_id INTEGER NOT NULL,
                 message TEXT NOT NULL,
@@ -252,6 +374,7 @@ def init_db():
             )
             """
         )
+        con.commit()
 
 
 init_db()
@@ -282,103 +405,174 @@ def rental_fee_summary(request_row, current_time=None):
     return request_data
 
 
-# ================= ENSURE SINGLE ADMIN =================
-def ensure_single_admin():
-    con = get_db_connection()
-    with con:
-        cur = con.cursor()
-        cur.execute("SELECT * FROM users1 WHERE role='admin'")
-        if not cur.fetchone():
-            cur.execute(
-                """
-                INSERT INTO users1
-                (username, email, password, mobile, address, role, approved)
-                VALUES (?, ?, ?, ?, ?, 'admin', 1)
-                """,
-                ('admin', 'admin@gmail.com', 'admin', '1234567890', 'Hyderabad')
-            )
-            con.commit()
+# ================= FIREBASE IDENTITY =================
+def verify_firebase_identity(request, require_email=True, require_phone=True):
+    if not FIREBASE_PROJECT_ID:
+        return None, ("Firebase authentication is not configured on the server.", 503)
+
+    token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not token:
+        return None, ("Sign in to continue.", 401)
+
+    global _google_auth_request
+    try:
+        if _google_auth_request is None:
+            import requests
+            from cachecontrol import CacheControl
+            from google.auth.transport.requests import Request as GoogleAuthRequest
+
+            _google_auth_request = GoogleAuthRequest(session=CacheControl(requests.Session()))
+        from google.oauth2 import id_token
+        from google.auth import exceptions as google_auth_exceptions
+
+        claims = id_token.verify_firebase_token(token, _google_auth_request, audience=FIREBASE_PROJECT_ID)
+    except (ValueError, TypeError):
+        return None, ("Your sign-in session could not be verified. Please sign in again.", 401)
+    except OSError:
+        return None, ("Authentication is temporarily unavailable. Please try again.", 503)
+    except Exception as exc:
+        try:
+            if isinstance(exc, google_auth_exceptions.GoogleAuthError):
+                return None, ("Your sign-in session could not be verified. Please sign in again.", 401)
+        except UnboundLocalError:
+            pass
+        return None, ("Authentication is temporarily unavailable. Please try again.", 503)
+
+    expected_issuer = f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}"
+    if claims.get("iss") != expected_issuer or claims.get("aud") != FIREBASE_PROJECT_ID or not claims.get("sub"):
+        return None, ("Your sign-in session is not valid for this site.", 401)
+    if require_email and (not claims.get("email") or claims.get("email_verified") is not True):
+        return None, ("Verify your email address before continuing.", 403)
+    if require_phone and not claims.get("phone_number"):
+        return None, ("Verify a phone number before continuing.", 403)
+    return claims, None
+
+
+def firebase_authenticated(required_role=None):
+    def decorate(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            claims, error = verify_firebase_identity(request)
+            if error:
+                return Response({"error": error[0]}, status=error[1])
+
+            con = get_db_connection()
+            with con:
+                cur = con.cursor()
+                cur.execute("SELECT * FROM users1 WHERE firebase_uid=?", (claims["sub"],))
+                user = cur.fetchone()
+            if not user:
+                return Response({"error": "Finish creating your ExchangeHub profile first."}, status=403)
+
+            user = dict(user)
+            if required_role and user.get("role") != required_role:
+                return Response({"error": "Admin access required."}, status=403)
+
+            if user.get("role") != "admin":
+                requested_username = request.query_params.get("username")
+                if request.method in {"POST", "PUT", "PATCH"} and hasattr(request, "data"):
+                    requested_username = request.data.get("username", requested_username)
+                if requested_username and requested_username != user["username"]:
+                    return Response({"error": "You can only access your own account."}, status=403)
+
+            request.firebase_claims = claims
+            request.auth_user = user
+            return view(request, *args, **kwargs)
+        return wrapped
+    return decorate
 
 
 # ================= REGISTER =================
 @api_view(["POST"])
 def register_api(request):
-    username = request.data.get("username")
-    email = request.data.get("email")
-    password = request.data.get("password")
-    mobile = request.data.get("mobile")
-    address = request.data.get("address")
+    claims, error = verify_firebase_identity(request, require_email=False, require_phone=True)
+    if error:
+        return Response({"error": error[0]}, status=error[1])
 
-    if not all([username, email, password, mobile, address]):
-        return Response({"error": "All fields are required"})
+    username = (request.data.get("username") or "").strip()
+    email = (claims.get("email") or "").strip().lower()
+    submitted_email = (request.data.get("email") or "").strip().lower()
+    mobile = claims.get("phone_number", "")
+    submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
+    address = (request.data.get("address") or "").strip()
+    if not all([username, email, mobile, address]):
+        return Response({"error": "Name, verified email, verified phone, and neighbourhood are required."}, status=400)
+    if submitted_email != email:
+        return Response({"error": "Use the email address on your verified account."}, status=400)
+    if submitted_mobile != mobile:
+        return Response({"error": "Use the phone number you just verified."}, status=400)
+    if len(username) > 80 or len(address) > 255:
+        return Response({"error": "Name or neighbourhood is too long."}, status=400)
 
     con = get_db_connection()
     with con:
         cur = con.cursor()
-
-        cur.execute("SELECT id FROM users1 WHERE username=?", (username,))
+        cur.execute("SELECT id FROM users1 WHERE firebase_uid=?", (claims["sub"],))
         if cur.fetchone():
-            return Response({"error": "Username already exists"})
-
-        cur.execute("SELECT id FROM users1 WHERE email=?", (email,))
+            return Response({"error": "This verified account already has an ExchangeHub profile. Sign in instead."}, status=409)
+        cur.execute("SELECT id FROM users1 WHERE username=? OR email=? OR mobile=?", (username, email, mobile))
         if cur.fetchone():
-            return Response({"error": "Email already exists"})
-
-        cur.execute("SELECT id FROM users1 WHERE mobile=?", (mobile,))
-        if cur.fetchone():
-            return Response({"error": "Mobile number already exists"})
-
+            return Response({"error": "That name, email, or phone number is already in use."}, status=409)
         cur.execute(
-            """
-            INSERT INTO users1
-            (username, email, password, mobile, address, role, approved)
-            VALUES (?, ?, ?, ?, ?, 'user', 0)
-            """,
-            (username, email, password, mobile, address)
+            "INSERT INTO users1 (username, email, password, mobile, address, role, approved, firebase_uid) VALUES (?, ?, '', ?, ?, 'user', 0, ?)",
+            (username, email, mobile, address, claims["sub"]),
         )
-        con.commit()
 
-    return Response({"success": "Registration successful. Awaiting Admin approval"})
+    return Response({"success": "Email and phone verified. Your profile is waiting for admin approval."}, status=201)
 
 
 # ================= LOGIN =================
 @api_view(["POST"])
 def login_api(request):
-    ensure_single_admin()
+    claims, error = verify_firebase_identity(request)
+    if error:
+        return Response({"error": error[0]}, status=error[1])
 
-    username = request.data.get("username")
-    password = request.data.get("password")
-
+    email = (claims.get("email") or "").strip().lower()
+    username_from_claim = (claims.get("name") or "").strip() or "admin"
+    mobile = claims.get("phone_number", "")
     con = get_db_connection()
     with con:
         cur = con.cursor()
-        cur.execute(
-            "SELECT * FROM users1 WHERE username=? AND password=?",
-            (username, password)
-        )
+        cur.execute("SELECT * FROM users1 WHERE firebase_uid=? OR email=?", (claims["sub"], email))
         user = cur.fetchone()
 
-    if not user:
-        return Response({"error": "Invalid credentials"})
+        if user and user["firebase_uid"] not in (None, "", claims["sub"]):
+            return Response({"error": "This email is linked to a different verified account. Contact support."}, status=409)
 
-    if user["role"] != "admin" and user["approved"] == 0:
-        return Response({"error": "Account not approved by admin"})
+        if email == ADMIN_EMAIL and ADMIN_EMAIL:
+            if not user:
+                cur.execute(
+                    "INSERT INTO users1 (username, email, password, mobile, address, role, approved, firebase_uid) VALUES (?, ?, '', ?, 'ExchangeHub admin', 'admin', 1, ?)",
+                    (username_from_claim, email, mobile, claims["sub"]),
+                )
+                cur.execute("SELECT * FROM users1 WHERE firebase_uid=?", (claims["sub"],))
+                user = cur.fetchone()
+            else:
+                cur.execute("UPDATE users1 SET firebase_uid=?, role='admin', approved=1 WHERE id=?", (claims["sub"], user["id"]))
+                cur.execute("SELECT * FROM users1 WHERE id=?", (user["id"],))
+                user = cur.fetchone()
+        elif user and user["role"] == "admin":
+            cur.execute("UPDATE users1 SET role='user' WHERE id=?", (user["id"],))
+            return Response({"error": "Admin access is no longer assigned to this account."}, status=403)
 
-    response_data = {
-        "success": "Login successful",
-        "role": user["role"],
-        "username": user["username"]
-    }
-    if user["role"] == "admin":
-        response_data["admin_chat_token"] = signing.dumps(
-            {"username": user["username"], "role": "admin"},
-            salt=ADMIN_CHAT_TOKEN_SALT,
-        )
-    return Response(response_data)
+        if not user:
+            return Response({"error": "Profile not found. Complete registration first."}, status=404)
+
+        if user["firebase_uid"] in (None, ""):
+            cur.execute("UPDATE users1 SET firebase_uid=? WHERE id=?", (claims["sub"], user["id"]))
+            cur.execute("SELECT * FROM users1 WHERE id=?", (user["id"],))
+            user = cur.fetchone()
+
+        if user["role"] != "admin" and user["approved"] == 0:
+            return Response({"error": "Your profile is waiting for admin approval."}, status=403)
+
+    return Response({"success": "Sign-in verified.", "role": user["role"], "username": user["username"]})
 
 
 # ================= USER DETAILS =================
 @api_view(["GET"])
+@firebase_authenticated()
 def user_details_api(request):
     username = request.GET.get("username")
 
@@ -393,19 +587,25 @@ def user_details_api(request):
 
     user_data = dict(user)
     user_data.pop("password", None)
+    user_data["profile_image"] = resolve_image_url(user_data.get("profile_image"))
     return Response({"user": user_data})
 
 
 @api_view(["POST"])
+@firebase_authenticated()
 def update_profile_api(request):
     username = request.data.get("username")
-    email = (request.data.get("email") or "").strip()
-    mobile = (request.data.get("mobile") or "").strip()
+    email = (request.firebase_claims.get("email") or "").strip().lower()
+    mobile = request.firebase_claims.get("phone_number", "")
+    submitted_email = (request.data.get("email") or "").strip().lower()
+    submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
     address = (request.data.get("address") or "").strip()
     uploaded_image = request.FILES.get("profile_image")
 
     if not username or not all([email, mobile, address]):
         return Response({"error": "Email, mobile, and address are required"}, status=400)
+    if submitted_email != email or submitted_mobile != mobile:
+        return Response({"error": "Email and phone can only change after verification."}, status=400)
 
     if uploaded_image:
         extension = os.path.splitext(uploaded_image.name)[1].lower()
@@ -437,7 +637,10 @@ def update_profile_api(request):
 
         profile_image = user["profile_image"] or ""
         if uploaded_image:
-            profile_image = save_uploaded_image(uploaded_image)
+            try:
+                profile_image = save_uploaded_image(uploaded_image, "profiles")
+            except StorageConfigurationError as exc:
+                return Response({"error": str(exc)}, status=503)
 
         cur.execute(
             "UPDATE users1 SET email=?, mobile=?, address=?, profile_image=? WHERE id=?",
@@ -452,13 +655,14 @@ def update_profile_api(request):
             "email": email,
             "mobile": mobile,
             "address": address,
-            "profile_image": profile_image,
+            "profile_image": resolve_image_url(profile_image),
         },
     })
 
 
 # ================= ADMIN – VIEW PENDING USERS =================
 @api_view(["GET"])
+@firebase_authenticated(required_role="admin")
 def admin_users_api(request):
     con = get_db_connection()
     with con:
@@ -477,6 +681,7 @@ def admin_users_api(request):
 
 # ================= ADMIN – APPROVE USER =================
 @api_view(["POST"])
+@firebase_authenticated(required_role="admin")
 def approve_user_api(request):
     username = request.data.get("username")
 
@@ -491,6 +696,7 @@ def approve_user_api(request):
 
 # ================= USER – ADD ITEM =================
 @api_view(["POST"])
+@firebase_authenticated()
 def add_item_api(request):
     username = request.data.get("username")
     item_name = request.data.get("item_name")
@@ -551,7 +757,10 @@ def add_item_api(request):
             "image_check": "name_mismatch",
             "detected_labels": image_labels,
         }, status=400)
-    image_url = save_uploaded_image(uploaded_image)
+    try:
+        image_url = save_uploaded_image(uploaded_image)
+    except StorageConfigurationError as exc:
+        return Response({"error": str(exc)}, status=503)
 
     con = get_db_connection()
     with con:
@@ -588,17 +797,22 @@ def view_items_api(request):
             FROM items
             JOIN users1 ON items.user_id = users1.id
             WHERE items.status='active'
-            AND users1.username != ?
             """,
-            (username,)
         )
         items = [dict(row) for row in cur.fetchall()]
+
+    if username:
+        items = [item for item in items if item["username"] != username]
+
+    for item in items:
+        item["image_url"] = resolve_image_url(item.get("image_url"))
 
     return Response({"items": items})
 
 
 # ================= ADMIN – REMOVE ITEM =================
 @api_view(["POST"])
+@firebase_authenticated(required_role="admin")
 def remove_item_api(request):
     item_id = request.data.get("item_id")
 
@@ -615,6 +829,7 @@ def remove_item_api(request):
 
 
 @api_view(["GET"])
+@firebase_authenticated()
 def user_my_items_api(request):
     username = request.GET.get("username")
 
@@ -635,10 +850,14 @@ def user_my_items_api(request):
         )
         items = [dict(row) for row in cur.fetchall()]
 
+    for item in items:
+        item["image_url"] = resolve_image_url(item.get("image_url"))
+
     return Response({"items": items})
 
 
 @api_view(["POST"])
+@firebase_authenticated()
 def request_item_api(request):
     username = request.data.get("username")
     item_id = request.data.get("item_id")
@@ -695,6 +914,7 @@ def request_item_api(request):
 
 
 @api_view(["GET"])
+@firebase_authenticated()
 def view_item_requests_api(request):
     username = request.GET.get("username")
 
@@ -726,6 +946,7 @@ def view_item_requests_api(request):
 
 
 @api_view(["POST"])
+@firebase_authenticated()
 def update_item_request_api(request):
     request_id = request.data.get("request_id")
     status = request.data.get("status")
@@ -762,6 +983,7 @@ def update_item_request_api(request):
 
 
 @api_view(["POST"])
+@firebase_authenticated()
 def update_payment_status_api(request):
     request_id = request.data.get("request_id")
     username = request.data.get("username")
@@ -807,6 +1029,7 @@ def update_payment_status_api(request):
 
 
 @api_view(["POST"])
+@firebase_authenticated()
 def mark_rental_returned_api(request):
     request_id = request.data.get("request_id")
     username = request.data.get("username")
@@ -843,6 +1066,7 @@ def mark_rental_returned_api(request):
 
 
 @api_view(["POST"])
+@firebase_authenticated()
 def update_late_fee_status_api(request):
     request_id = request.data.get("request_id")
     username = request.data.get("username")
@@ -890,6 +1114,7 @@ def update_late_fee_status_api(request):
 
 
 @api_view(["GET"])
+@firebase_authenticated()
 def chat_conversations_api(request):
     username = request.GET.get("username")
     if not username:
@@ -924,27 +1149,12 @@ def chat_conversations_api(request):
 
 
 @api_view(["GET"])
+@firebase_authenticated(required_role="admin")
 def admin_chat_conversations_api(request):
-    authorization = request.headers.get("Authorization", "")
-    token = authorization.removeprefix("Bearer ").strip()
-    try:
-        token_data = signing.loads(token, salt=ADMIN_CHAT_TOKEN_SALT, max_age=86400)
-    except signing.BadSignature:
-        return Response({"error": "Admin login required"}, status=403)
-    username = request.GET.get("username") or token_data.get("username")
-    if token_data.get("role") != "admin" or not username or token_data.get("username") != username:
-        return Response({"error": "Admin access required"}, status=403)
-
+    user = request.auth_user
     con = get_db_connection()
     with con:
         cur = con.cursor()
-        cur.execute("SELECT id, role FROM users1 WHERE username=?", (username,))
-        user = cur.fetchone()
-        if not user:
-            return Response({"error": "User not found"}, status=404)
-        if user["role"] != "admin":
-            return Response({"error": "Admin access required"}, status=403)
-
         cur.execute(
             """
             SELECT r.id AS request_id, i.item_name,
@@ -966,39 +1176,27 @@ def admin_chat_conversations_api(request):
 
 
 @api_view(["GET", "POST"])
+@firebase_authenticated()
 def chat_messages_api(request):
-    authorization = request.headers.get("Authorization", "")
-    token = authorization.removeprefix("Bearer ").strip()
-    try:
-        token_data = signing.loads(token, salt=ADMIN_CHAT_TOKEN_SALT, max_age=86400)
-    except signing.BadSignature:
-        token_data = {}
-
-    username = request.data.get("username") if request.method == "POST" else request.GET.get("username")
-    if not username and request.method == "GET" and token_data.get("role") == "admin":
-        username = token_data.get("username")
+    user = request.auth_user
     request_id = request.data.get("request_id") if request.method == "POST" else request.GET.get("request_id")
-    if not username or not request_id:
-        return Response({"error": "Username and request ID are required"}, status=400)
+    if not request_id:
+        return Response({"error": "Request ID is required"}, status=400)
 
     con = get_db_connection()
     with con:
         cur = con.cursor()
-        cur.execute("SELECT id, role FROM users1 WHERE username=?", (username,))
-        user = cur.fetchone()
         cur.execute(
             "SELECT requester_id, owner_id, status FROM item_requests WHERE id=?",
             (request_id,),
         )
         exchange = cur.fetchone()
 
-        if not user or not exchange:
+        if not exchange:
             return Response({"error": "Conversation not found"}, status=404)
         is_admin_read = (
             user["role"] == "admin"
             and request.method == "GET"
-            and token_data.get("role") == "admin"
-            and token_data.get("username") == username
         )
         if request.method == "POST" and user["role"] == "admin":
             return Response({"error": "Admins can view chats but cannot send messages"}, status=403)
@@ -1036,6 +1234,7 @@ def chat_messages_api(request):
 
 
 @api_view(["GET"])
+@firebase_authenticated(required_role="admin")
 def admin_items_api(request):
     con = get_db_connection()
     with con:
@@ -1057,10 +1256,14 @@ def admin_items_api(request):
         )
         items = [dict(row) for row in cur.fetchall()]
 
+    for item in items:
+        item["image_url"] = resolve_image_url(item.get("image_url"))
+
     return Response({"items": items})
 
 
 @api_view(["GET"])
+@firebase_authenticated()
 def user_requested_items_api(request):
     username = request.GET.get("username")
 
@@ -1079,7 +1282,7 @@ def user_requested_items_api(request):
 
         cur.execute(
             """
-            SELECT 
+            SELECT
                 r.id AS request_id,
                 i.id AS item_id,
                 i.item_name,

@@ -1,13 +1,12 @@
 import "./Admin.css";
-import axios from "axios";
+import api from "../api";
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
 
 const Admin = () => {
   const [activeSection, setActiveSection] = useState("dashboard");
 
   const imageSource = (path) =>
-    path?.startsWith("http") ? path : path ? `${window.location.origin}${path}` : "";
+    path?.startsWith("http") ? path : path ? `${import.meta.env.VITE_API_URL || ""}${path}` : "";
 
   const [users, setUsers] = useState([]);
   const [items, setItems] = useState([]);
@@ -16,12 +15,11 @@ const Admin = () => {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatError, setChatError] = useState("");
   const [loadingChats, setLoadingChats] = useState(false);
-  const adminChatToken = localStorage.getItem("adminChatToken");
 
   /* ================= LOAD USERS ================= */
   const loadUsers = async () => {
     try {
-      const res = await axios.get(
+      const res = await api.get(
         "/api/admin/"
       );
       setUsers(res.data.users || []);
@@ -33,7 +31,7 @@ const Admin = () => {
   /* ================= APPROVE USER ================= */
   const approveUser = async (username) => {
     try {
-      await axios.post(
+      await api.post(
         "/api/approve/",
         { username }
       );
@@ -47,7 +45,7 @@ const Admin = () => {
   /* ================= LOAD ITEMS ================= */
   const loadItems = async () => {
     try {
-      const res = await axios.get(
+      const res = await api.get(
         "/api/admin/items/"
       );
       setItems(res.data.items || []);
@@ -61,7 +59,7 @@ const Admin = () => {
     if (!window.confirm("Remove this item?")) return;
 
     try {
-      await axios.post(
+      await api.post(
         "/api/admin/remove-item/",
         { item_id: id }
       );
@@ -73,17 +71,10 @@ const Admin = () => {
   };
 
   const loadAdminChats = async () => {
-    if (!adminChatToken) {
-      setChatError("Please log in with the admin account to view all conversations.");
-      return;
-    }
-
     setLoadingChats(true);
     setChatError("");
     try {
-      const res = await axios.get("/api/admin/chats/", {
-        headers: { Authorization: `Bearer ${adminChatToken}` },
-      });
+      const res = await api.get("/api/admin/chats/");
       setChatConversations(res.data.conversations || []);
     } catch (err) {
       setChatError(err.response?.data?.error || "Could not load chats");
@@ -93,18 +84,12 @@ const Admin = () => {
   };
 
   const loadChatMessages = async (conversation) => {
-    if (!adminChatToken) {
-      setChatError("Please log in with the admin account to view all conversations.");
-      return;
-    }
-
     setSelectedChat(conversation);
     setChatMessages([]);
     setChatError("");
     try {
-      const res = await axios.get("/api/chat/messages/", {
+      const res = await api.get("/api/chat/messages/", {
         params: { request_id: conversation.request_id },
-        headers: { Authorization: `Bearer ${adminChatToken}` },
       });
       setChatMessages(res.data.messages || []);
     } catch (err) {
@@ -122,17 +107,7 @@ const Admin = () => {
 
   return (
     <>
-      <header>
-        <div id="brand-name">
-          <h1>Community Reuse & Exchange Hub</h1>
-        </div>
-        <div className="components">
-          <NavLink to="/">Home</NavLink>
-          <NavLink to="/login">Logout</NavLink>
-        </div>
-      </header>
-
-      <main>
+      <main className="admin-workspace">
         <div className="adminPage-layout">
           <aside className="adminPage-sidebar">
             <div className="adminPage-sidebarHeader">
@@ -177,8 +152,9 @@ const Admin = () => {
               <>
                 <div className="adminPage-hero">
                   <div>
-                    <p className="adminPage-eyebrow">Operations overview</p>
-                    <h2>Admin Dashboard</h2>
+                    <p className="adminPage-eyebrow">COMMUNITY OPERATIONS</p>
+                    <h2>Your hub, at a glance.</h2>
+                    <p className="adminPage-subtitle">A clear view of the people and things moving through ExchangeHub.</p>
                   </div>
                 </div>
 
@@ -202,6 +178,11 @@ const Admin = () => {
                     <h3>Active Listings</h3>
                     <p>{activeItems}</p>
                   </div>
+                </div>
+                <div className="adminPage-quickActions">
+                  <div><span>KEEP THINGS MOVING</span><h3>What needs your attention?</h3></div>
+                  <button onClick={() => setActiveSection("users")}>Review {pendingApprovals} pending {pendingApprovals === 1 ? "member" : "members"} <b>↗</b></button>
+                  <button onClick={() => setActiveSection("items")}>Manage community listings <b>↗</b></button>
                 </div>
               </>
             )}
@@ -247,6 +228,7 @@ const Admin = () => {
                           </td>
                         </tr>
                       ))}
+                      {!users.length && <tr><td colSpan="5" className="adminPage-empty">No member records yet. New registrations will appear here.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -310,6 +292,7 @@ const Admin = () => {
                           </td>
                         </tr>
                       ))}
+                      {!items.length && <tr><td colSpan="7" className="adminPage-empty">No listings yet. Published items will appear here.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -381,9 +364,6 @@ const Admin = () => {
         </div>
       </main>
 
-      <footer>
-        <h4>© 2025 All Rights Reserved SAK Informatics</h4>
-      </footer>
     </>
   );
 };

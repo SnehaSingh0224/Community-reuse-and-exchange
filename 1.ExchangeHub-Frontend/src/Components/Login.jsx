@@ -1,109 +1,98 @@
-import "./Login.css";
-import axios from "axios";
-import { useState} from "react";
-import { useNavigate } from "react-router-dom";
+import "./Auth.css"
+import api from "../api"
+import { auth, hasFirebaseConfig } from "../firebase"
+import { reload, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "@firebase/auth"
+import { useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
 
 const Login = () => {
-  const navigate = useNavigate();
-  const [message, setMessage] = useState("");
-  const [msgType, setMsgType] = useState("");
-  const [data, setData] = useState({
-    username: "",
-    password: "",
-  });
+  const navigate = useNavigate()
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [message, setMessage] = useState("")
+  const [messageType, setMessageType] = useState("error")
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    try {
-
-
-      const res = await axios.post(
-        "/api/login/",
-        data
-      );
-
-      if (res.data.error?.includes("not approved")) {
-        setMsgType("error");
-        setMessage("Awaiting Admin approval");
-        return;
-      }
-
-      if (res.data.role === "admin") {
-        localStorage.setItem("username", res.data.username);
-        localStorage.setItem("role", "admin");
-        localStorage.setItem("adminChatToken", res.data.admin_chat_token);
-        navigate("/admin");
-        return;
-      }
-
-      if (res.data.role === "user") {
-        localStorage.setItem("username", res.data.username);
-        localStorage.setItem("role", "user");
-        navigate("/user");
-        return;
-      }
-
-      setMsgType("error");
-      setMessage("Invalid Credentials");
-
-    } catch {
-      setMsgType("error");
-      setMessage("Invalid username or password");
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setMessage("")
+    if (!hasFirebaseConfig || !auth) {
+      setMessage("Account verification is being connected. Please try again when setup is complete.")
+      return
     }
-  };
+    setIsSubmitting(true)
+    try {
+      const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
+      await reload(credential.user)
+      if (!credential.user.emailVerified) {
+        await sendEmailVerification(credential.user)
+        await signOut(auth)
+        setMessageType("success")
+        setMessage("Please verify your email using the link we just sent, then sign in again.")
+        return
+      }
+
+      const { data } = await api.post("/api/login/", { email: credential.user.email })
+      localStorage.setItem("username", data.username)
+      localStorage.setItem("role", data.role)
+      localStorage.removeItem("adminChatToken")
+      navigate(data.role === "admin" ? "/admin" : "/user")
+    } catch (error) {
+      setMessage(error.response?.data?.error || "We couldn't sign you in. Check your email and password, then try again.")
+      if (error.response?.status) await signOut(auth).catch(() => {})
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleReset = async () => {
+    setMessage("")
+    if (!email.trim()) {
+      setMessage("Enter your email first, and we’ll send a password reset link.")
+      return
+    }
+    if (!auth) {
+      setMessage("Account verification is being connected. Please try again when setup is complete.")
+      return
+    }
+    try {
+      await sendPasswordResetEmail(auth, email.trim())
+      setMessageType("success")
+      setMessage("If an account matches that email, a password reset link is on its way.")
+    } catch {
+      setMessage("We couldn't send a reset link right now. Please try again in a moment.")
+    }
+  }
 
   return (
     <>
-      <main>
-        <h2 id="log-h2">Login</h2>
-        <div className="error-msg">
-          {message && (
-            <p className={`msg ${msgType}`} style={{textAlign:"center"}}>
-              {message}
-            </p>
-          )}
-        </div>
-       
-        <form onSubmit={handleSubmit}>
-          <div className="row">
-            <label>Full Name:</label>
-            <input 
-              type="text"
-              name="username"
-              placeholder="Enter full name"
-              autoFocus
-              onChange={(e) =>
-                setData({ ...data, username: e.target.value })
-              }
-              required
-            />
-          </div>
-
-          <div className="row">
-            <label>Password:</label>
-            <input 
-              type="password"
-              name="password"
-              placeholder="Enter password"
-              onChange={(e) =>
-                setData({ ...data, password: e.target.value })
-              }
-              required
-            />
-          </div>
-
-          <button type="submit" id="log-btn">
-            Submit
-          </button>
-        </form>
+      <main className="auth-page">
+        <section className="auth-story">
+          <span className="auth-story-mark" aria-hidden="true">✳</span>
+          <span className="auth-overline">WELCOME BACK</span>
+          <h1>Good things<br />are going <em>around.</em></h1>
+          <p>Pick up where your community left off. The next useful find might be just around the corner.</p>
+          <div className="auth-story-note"><span>↗</span><strong>One neighbour's extra<br />is another's just right.</strong></div>
+          <span className="auth-story-flower" aria-hidden="true">✳</span>
+        </section>
+        <section className="auth-card">
+          <span className="auth-kicker">YOUR COMMUNITY HUB</span>
+          <h2>Sign in</h2>
+          <p className="auth-intro">Your next good find is waiting.</p>
+          {message && <p className={`auth-message ${messageType}`} role={messageType === "error" ? "alert" : "status"}>{message}</p>}
+          <form onSubmit={handleSubmit} className="auth-form">
+            <div className="auth-field"><label htmlFor="login-email">Email address</label><input id="login-email" type="email" name="email" value={email} autoComplete="email" placeholder="you@example.com" onChange={(event) => setEmail(event.target.value)} required /></div>
+            <div className="auth-field"><label htmlFor="login-password">Password</label><input id="login-password" type="password" name="password" value={password} autoComplete="current-password" placeholder="Your password" onChange={(event) => setPassword(event.target.value)} required minLength={8} /></div>
+            <button type="button" className="auth-inline-link" onClick={handleReset}>Forgot password?</button>
+            <button type="submit" className="auth-submit" disabled={isSubmitting}>{isSubmitting ? "Checking your account…" : "Sign in"}<span aria-hidden="true">↗</span></button>
+          </form>
+          <p className="auth-switch">New to the neighbourhood? <Link to="/register">Create an account</Link></p>
+          <p className="auth-security"><span aria-hidden="true">✳</span> Email and phone verification keep the exchange safer for everyone.</p>
+        </section>
       </main>
-
-      <footer>
-        <h4>&copy; 2025 All Rights Reserved SAK Informatics</h4>
-      </footer>
+      <footer className="auth-footer"><span>Exchange<span>Hub</span></span><span>Good things go around.</span></footer>
     </>
-  );
-};
+  )
+}
 
-export default Login;
+export default Login
