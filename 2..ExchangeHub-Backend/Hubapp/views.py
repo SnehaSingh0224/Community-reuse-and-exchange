@@ -5,7 +5,6 @@ from .firebase_views import (
     admin_chat_conversations_api,
     admin_items_api,
     admin_users_api,
-    approve_user_api,
     chat_conversations_api,
     chat_messages_api,
     health_check_api,
