@@ -20,7 +20,11 @@ from .firestore_store import StoreConfigurationError
 
 BASE_DIR = settings.BASE_DIR
 UPLOAD_DIR = BASE_DIR / "static" / "uploads"
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+# Vercel's deployment filesystem is read-only. Local development can still use
+# Django's static upload directory; Vercel requires durable object storage and
+# already rejects uploads when no bucket is configured.
+if not os.environ.get("VERCEL"):
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
 FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
