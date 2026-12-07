@@ -228,7 +228,7 @@ def rental_fee_summary(request_row, current_time=None):
     return data
 
 
-def verify_firebase_identity(request, require_email=True, require_phone=False):
+def verify_firebase_identity(request, require_email=True):
     if not FIREBASE_PROJECT_ID:
         return None, ("Firebase authentication is not configured on the server.", 503)
     token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -258,8 +258,6 @@ def verify_firebase_identity(request, require_email=True, require_phone=False):
         return None, ("Your sign-in session is not valid for this site.", 401)
     if require_email and (not claims.get("email") or claims.get("email_verified") is not True):
         return None, ("Verify your email address before continuing.", 403)
-    if require_phone and not claims.get("phone_number"):
-        return None, ("Verify a phone number before continuing.", 403)
     return claims, None
 
 
@@ -293,23 +291,24 @@ def firebase_authenticated(required_role=None):
 
 @api_view(["POST"])
 def register_api(request):
-    claims, error = verify_firebase_identity(request, require_email=False, require_phone=True)
+    claims, error = verify_firebase_identity(request, require_email=False)
     if error:
         return Response({"error": error[0]}, status=error[1])
     username = (request.data.get("username") or "").strip()
     email = (claims.get("email") or "").strip().lower()
     submitted_email = (request.data.get("email") or "").strip().lower()
-    mobile = claims.get("phone_number", "")
-    submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
+    mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
     address = (request.data.get("address") or "").strip()
-    if not all([username, email, mobile, address]):
-        return Response({"error": "Name, verified email, verified phone, and neighbourhood are required."}, status=400)
-    if submitted_email != email or (mobile and submitted_mobile and submitted_mobile != mobile):
-        return Response({"error": "Use the email and any phone number linked to your account."}, status=400)
-    if mobile and not submitted_mobile:
-        submitted_mobile = mobile
+    if not all([username, email, address]):
+        return Response({"error": "Name, email, and neighbourhood are required."}, status=400)
+    if submitted_email != email:
+        return Response({"error": "Use the email address on your account."}, status=400)
+    if mobile and not re.fullmatch(r"\+[1-9]\d{7,14}", mobile):
+        return Response({"error": "Optional contact numbers must include a valid country code."}, status=400)
     if len(username) > 80 or len(address) > 255:
         return Response({"error": "Name or neighbourhood is too long."}, status=400)
+    if len(mobile) > 16:
+        return Response({"error": "Contact number is too long."}, status=400)
     profile = {"firebase_uid": claims["sub"], "username": username, "username_key": username.casefold(), "email": email, "email_key": email, "mobile": mobile, "address": address, "profile_image": "", "role": "user", "approved": 0, "created_at": _now()}
     try:
         result = store.create_user(profile)
@@ -318,17 +317,16 @@ def register_api(request):
     if result == "profile":
         return Response({"error": "This account already has an ExchangeHub profile. Sign in instead."}, status=409)
     if result == "duplicate":
-        return Response({"error": "That name, email, or verified phone number is already in use."}, status=409)
+        return Response({"error": "That name or email is already in use."}, status=409)
     return Response({"success": "Profile created. Verify your email before signing in; your profile will then wait for admin approval."}, status=201)
 
 
 @api_view(["POST"])
 def login_api(request):
-    claims, error = verify_firebase_identity(request, require_phone=True)
+    claims, error = verify_firebase_identity(request)
     if error:
         return Response({"error": error[0]}, status=error[1])
     email = (claims.get("email") or "").strip().lower()
-    mobile = claims.get("phone_number", "")
     username = (claims.get("name") or "").strip() or "admin"
     try:
         user = _user_by_uid(claims["sub"]) or _user_by_email(email)
@@ -337,7 +335,7 @@ def login_api(request):
                 candidate = username
                 if _user_by_username(candidate):
                     candidate = f"admin-{claims['sub'][:8]}"
-                data = {"firebase_uid": claims["sub"], "username": candidate, "username_key": candidate.casefold(), "email": email, "email_key": email, "mobile": mobile, "address": "ExchangeHub admin", "profile_image": "", "role": "admin", "approved": 1, "created_at": _now()}
+                data = {"firebase_uid": claims["sub"], "username": candidate, "username_key": candidate.casefold(), "email": email, "email_key": email, "mobile": "", "address": "ExchangeHub admin", "profile_image": "", "role": "admin", "approved": 1, "created_at": _now()}
                 if store.create_user(data) == "duplicate":
                     user = _user_by_email(email)
                 else:
@@ -379,16 +377,18 @@ def update_profile_api(request):
     user = request.auth_user
     username = request.data.get("username")
     email = (request.firebase_claims.get("email") or "").strip().lower()
-    mobile = request.firebase_claims.get("phone_number", "")
     submitted_email = (request.data.get("email") or "").strip().lower()
-    submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
+    mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
     address = (request.data.get("address") or "").strip()
     uploaded = request.FILES.get("profile_image")
-    saved_mobile = mobile or user.get("mobile", "")
     if username != user.get("username") or not all([email, address]):
         return Response({"error": "Email and neighbourhood are required"}, status=400)
-    if submitted_email != email or submitted_mobile != saved_mobile or email != user.get("email") or saved_mobile != user.get("mobile", ""):
-        return Response({"error": "Email and phone can only change after verified account support is enabled."}, status=400)
+    if submitted_email != email or email != user.get("email"):
+        return Response({"error": "Email can only be changed through verified account support."}, status=400)
+    if mobile and not re.fullmatch(r"\+[1-9]\d{7,14}", mobile):
+        return Response({"error": "Optional contact numbers must include a valid country code."}, status=400)
+    if len(mobile) > 16:
+        return Response({"error": "Contact number is too long."}, status=400)
     if uploaded:
         allowed = {"image/jpeg": {".jpg", ".jpeg"}, "image/png": {".png"}, "image/webp": {".webp"}}
         ext = os.path.splitext(uploaded.name)[1].lower()
@@ -403,7 +403,7 @@ def update_profile_api(request):
         except ImageStorageConfigurationError as exc:
             return Response({"error": str(exc)}, status=503)
     try:
-        store.update("users1", user["_doc_id"], {"address": address, "profile_image": image_path})
+        store.update("users1", user["_doc_id"], {"address": address, "mobile": mobile, "profile_image": image_path})
     except StoreConfigurationError as exc:
         return Response({"error": str(exc)}, status=503)
     return Response({"success": "Profile updated", "user": {"username": username, "email": email, "mobile": mobile, "address": address, "profile_image": resolve_image_url(image_path)}})

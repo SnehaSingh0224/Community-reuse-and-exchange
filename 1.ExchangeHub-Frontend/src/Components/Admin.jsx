@@ -197,7 +197,7 @@ const Admin = () => {
                       <tr>
                         <th>Username</th>
                         <th>Email</th>
-                        <th>Mobile</th>
+                        <th>Optional contact</th>
                         <th>Status</th>
                         <th>Action</th>
                       </tr>

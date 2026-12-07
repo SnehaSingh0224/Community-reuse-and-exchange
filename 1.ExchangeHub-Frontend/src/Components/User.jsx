@@ -501,15 +501,17 @@ const hasRequested = (itemId) => {
                       />
                     </label>
                     <label>
-                      Mobile
+                      Optional contact number
                       <input
                         type="tel"
                         value={profileForm.mobile}
-                        readOnly
+                        autoComplete="tel"
+                        placeholder="+91 98765 43210"
+                        onChange={(event) => setProfileForm({ ...profileForm, mobile: event.target.value })}
                         aria-describedby="verified-contact-help"
                       />
                     </label>
-                    <p id="verified-contact-help" className="verified-contact-help">Your email and phone number are verified through Firebase Authentication.</p>
+                    <p id="verified-contact-help" className="verified-contact-help">No SMS verification is used. This number is shared with an exchange partner only after a request is approved.</p>
                     <label>
                       Address
                       <textarea
@@ -550,7 +552,7 @@ const hasRequested = (itemId) => {
                     <tbody>
                       <tr><th>Username</th><td>{user.username}</td></tr>
                       <tr><th>Email</th><td>{user.email}</td></tr>
-                      <tr><th>Mobile</th><td>{user.mobile || "Not collected"}</td></tr>
+                      <tr><th>Optional contact</th><td>{user.mobile || "Not provided"}</td></tr>
                       <tr><th>Address</th><td>{user.address}</td></tr>
                     </tbody>
                   </table>

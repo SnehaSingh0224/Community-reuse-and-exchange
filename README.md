@@ -7,9 +7,10 @@ ExchangeHub is a community marketplace for neighbours to share, sell, or rent us
 - `1.ExchangeHub-Frontend/` — React and Vite frontend.
 - `2..ExchangeHub-Backend/` — Django API backed by Cloud Firestore.
 
-The site now uses Firebase Authentication for email/password sign-in, email verification,
-password reset, and verified phone enrollment. The backend validates Firebase ID tokens and
-enforces user/admin roles. Listing photos are screened through Cloudinary AI Vision for
+The site uses Firebase Authentication for email/password sign-in, email verification, and
+password reset. A phone number is optional contact information; SMS is not part of sign-in
+or account creation. The backend validates Firebase ID tokens and enforces user/admin roles.
+Listing photos are screened through Cloudinary AI Vision for
 drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods. Automated screening can
 miss prohibited content or flag allowed items, so it is a screening aid, not a safety
 guarantee.
@@ -49,9 +50,9 @@ Create two Vercel projects from the same Git repository:
    CORS/CSRF origin lists to include the deployed frontend domain. Add the frontend domain to
    Firebase Authentication authorized domains.
 
-Phone authentication is enabled on the Firebase Spark project. Firestore remains in
-`asia-south1` (Mumbai) with production rules that deny client reads and writes. Listing photos
-are stored and screened by Cloudinary; Firebase Storage and Google Cloud Vision are not used.
+Firebase remains on the Spark plan. Firestore is in `asia-south1` (Mumbai) with production
+rules that deny client reads and writes. Listing photos are stored and screened by Cloudinary;
+Firebase Storage and Google Cloud Vision are not used.
 
 ### Sensitive values
 

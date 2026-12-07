@@ -136,7 +136,7 @@ def next_id(collection):
 
 
 def create_user(data):
-    """Reserve username, email, and phone atomically before creating the profile."""
+    """Reserve username and email atomically before creating the profile."""
     from google.cloud import firestore
 
     db = client()
@@ -146,8 +146,6 @@ def create_user(data):
         ("username", (data.get("username") or "").strip().casefold()),
         ("email", (data.get("email") or "").strip().casefold()),
     ]
-    if data.get("mobile"):
-        key_values.append(("mobile", data["mobile"]))
     unique_refs = [db.collection("_unique").document(f"{kind}:{value}") for kind, value in key_values]
     counter_ref = db.collection("_counters").document("users1")
     transaction = db.transaction()
