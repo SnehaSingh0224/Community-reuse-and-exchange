@@ -28,20 +28,6 @@ const Admin = () => {
     }
   };
 
-  /* ================= APPROVE USER ================= */
-  const approveUser = async (username) => {
-    try {
-      await api.post(
-        "/api/approve/",
-        { username }
-      );
-      alert("User approved successfully");
-      loadUsers();
-    } catch (err) {
-      console.error("Approve error", err);
-    }
-  };
-
   /* ================= LOAD ITEMS ================= */
   const loadItems = async () => {
     try {
@@ -102,7 +88,6 @@ const Admin = () => {
     loadItems();
   }, []);
 
-  const pendingApprovals = users.filter((u) => u.approved === 0).length;
   const activeItems = items.filter((item) => item.status === "active").length;
 
   return (
@@ -126,7 +111,7 @@ const Admin = () => {
               className={activeSection === "users" ? "active" : ""}
               onClick={() => setActiveSection("users")}
             >
-              Approve Users
+              Community Members
             </button>
 
             <button
@@ -165,11 +150,6 @@ const Admin = () => {
                   </div>
 
                   <div className="adminPage-card">
-                    <h3>Pending Approvals</h3>
-                    <p>{pendingApprovals}</p>
-                  </div>
-
-                  <div className="adminPage-card">
                     <h3>Total Items</h3>
                     <p>{items.length}</p>
                   </div>
@@ -181,7 +161,7 @@ const Admin = () => {
                 </div>
                 <div className="adminPage-quickActions">
                   <div><span>KEEP THINGS MOVING</span><h3>What needs your attention?</h3></div>
-                  <button onClick={() => setActiveSection("users")}>Review {pendingApprovals} pending {pendingApprovals === 1 ? "member" : "members"} <b>↗</b></button>
+                  <button onClick={() => setActiveSection("users")}>View community members <b>↗</b></button>
                   <button onClick={() => setActiveSection("items")}>Manage community listings <b>↗</b></button>
                 </div>
               </>
@@ -189,7 +169,7 @@ const Admin = () => {
 
             {activeSection === "users" && (
               <>
-                <h2>User Approvals</h2>
+                <h2>Community Members</h2>
 
                 <div className="adminPage-tableWrap">
                   <table className="adminPage-table">
@@ -198,8 +178,6 @@ const Admin = () => {
                         <th>Username</th>
                         <th>Email</th>
                         <th>Optional contact</th>
-                        <th>Status</th>
-                        <th>Action</th>
                       </tr>
                     </thead>
 
@@ -209,26 +187,9 @@ const Admin = () => {
                           <td>{u.username}</td>
                           <td>{u.email}</td>
                           <td>{u.mobile}</td>
-                          <td>
-                            <span className={`adminPage-status ${u.approved === 1 ? "approved" : "pending"}`}>
-                              {u.approved === 1 ? "Approved" : "Pending"}
-                            </span>
-                          </td>
-                          <td>
-                            {u.approved === 0 ? (
-                              <button
-                                className="adminPage-approveBtn"
-                                onClick={() => approveUser(u.username)}
-                              >
-                                Approve
-                              </button>
-                            ) : (
-                              "Approved"
-                            )}
-                          </td>
                         </tr>
                       ))}
-                      {!users.length && <tr><td colSpan="5" className="adminPage-empty">No member records yet. New registrations will appear here.</td></tr>}
+                      {!users.length && <tr><td colSpan="3" className="adminPage-empty">No member records yet. New registrations will appear here.</td></tr>}
                     </tbody>
                   </table>
                 </div>

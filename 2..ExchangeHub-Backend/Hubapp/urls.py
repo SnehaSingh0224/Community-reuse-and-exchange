@@ -16,7 +16,6 @@ urlpatterns = [
 
     # ADMIN
     path("admin/", admin_users_api),
-    path("approve/", approve_user_api),
     path("admin/remove-item/", remove_item_api),
 
     path("request-item/", request_item_api),

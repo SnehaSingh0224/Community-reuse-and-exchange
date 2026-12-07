@@ -9,7 +9,8 @@ ExchangeHub is a community marketplace for neighbours to share, sell, or rent us
 
 The site uses Firebase Authentication for email/password sign-in, email verification, and
 password reset. A phone number is optional contact information; SMS is not part of sign-in
-or account creation. The backend validates Firebase ID tokens and enforces user/admin roles.
+or account creation. Verified-email members can sign in immediately; admin approval is not
+required. The backend validates Firebase ID tokens and enforces user/admin roles.
 Listing photos are screened through Cloudinary AI Vision for
 drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods. Automated screening can
 miss prohibited content or flag allowed items, so it is a screening aid, not a safety

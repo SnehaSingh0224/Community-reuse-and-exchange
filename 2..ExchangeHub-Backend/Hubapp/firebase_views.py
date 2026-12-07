@@ -309,7 +309,7 @@ def register_api(request):
         return Response({"error": "Name or neighbourhood is too long."}, status=400)
     if len(mobile) > 16:
         return Response({"error": "Contact number is too long."}, status=400)
-    profile = {"firebase_uid": claims["sub"], "username": username, "username_key": username.casefold(), "email": email, "email_key": email, "mobile": mobile, "address": address, "profile_image": "", "role": "user", "approved": 0, "created_at": _now()}
+    profile = {"firebase_uid": claims["sub"], "username": username, "username_key": username.casefold(), "email": email, "email_key": email, "mobile": mobile, "address": address, "profile_image": "", "role": "user", "created_at": _now()}
     try:
         result = store.create_user(profile)
     except StoreConfigurationError as exc:
@@ -318,7 +318,7 @@ def register_api(request):
         return Response({"error": "This account already has an ExchangeHub profile. Sign in instead."}, status=409)
     if result == "duplicate":
         return Response({"error": "That name or email is already in use."}, status=409)
-    return Response({"success": "Profile created. Verify your email before signing in; your profile will then wait for admin approval."}, status=201)
+    return Response({"success": "Profile created. Verify your email to sign in."}, status=201)
 
 
 @api_view(["POST"])
@@ -354,8 +354,6 @@ def login_api(request):
         return Response({"error": "Profile not found. Complete registration first."}, status=404)
     if user.get("firebase_uid") != claims["sub"]:
         return Response({"error": "This email is linked to a different verified account."}, status=409)
-    if user.get("role") != "admin" and not user.get("approved"):
-        return Response({"error": "Your profile is waiting for admin approval."}, status=403)
     return Response({"success": "Sign-in verified.", "role": user["role"], "username": user["username"]})
 
 
@@ -412,18 +410,8 @@ def update_profile_api(request):
 @api_view(["GET"])
 @firebase_authenticated(required_role="admin")
 def admin_users_api(request):
-    users = [{key: user.get(key) for key in ("username", "email", "mobile", "approved")} for user in _records("users1") if user.get("role") == "user"]
+    users = [{key: user.get(key) for key in ("username", "email", "mobile")} for user in _records("users1") if user.get("role") == "user"]
     return Response({"users": users})
-
-
-@api_view(["POST"])
-@firebase_authenticated(required_role="admin")
-def approve_user_api(request):
-    user = _user_by_username(request.data.get("username"))
-    if not user or user.get("role") != "user":
-        return Response({"error": "User not found"}, status=404)
-    store.update("users1", user["_doc_id"], {"approved": 1})
-    return Response({"success": "User approved"})
 
 
 @api_view(["POST"])

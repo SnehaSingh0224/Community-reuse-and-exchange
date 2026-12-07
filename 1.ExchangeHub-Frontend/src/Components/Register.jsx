@@ -51,7 +51,7 @@ const Register = () => {
       await signOut(auth)
       setStep("complete")
       setMessageType("success")
-      setMessage("Your account is ready. Check your inbox for the email verification link, then sign in. Your profile will wait for admin approval.")
+      setMessage("Your account is ready. Verify your email from the link in your inbox, then sign in and start exploring.")
     } catch (error) {
       const messages = {
         "auth/email-already-in-use": "There’s already an account for that email. Try signing in instead.",
