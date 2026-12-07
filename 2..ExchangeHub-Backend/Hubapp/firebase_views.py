@@ -305,9 +305,7 @@ def firebase_authenticated(required_role=None):
 
 @api_view(["POST"])
 def register_api(request):
-    # Email/password is available on Firebase Spark. Real phone OTP requires a
-    # billing-linked project, so it is not required in the no-billing setup.
-    claims, error = verify_firebase_identity(request, require_email=False, require_phone=False)
+    claims, error = verify_firebase_identity(request, require_email=False, require_phone=True)
     if error:
         return Response({"error": error[0]}, status=error[1])
     username = (request.data.get("username") or "").strip()
@@ -316,8 +314,8 @@ def register_api(request):
     mobile = claims.get("phone_number", "")
     submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
     address = (request.data.get("address") or "").strip()
-    if not all([username, email, address]):
-        return Response({"error": "Name, email, and neighbourhood are required."}, status=400)
+    if not all([username, email, mobile, address]):
+        return Response({"error": "Name, verified email, verified phone, and neighbourhood are required."}, status=400)
     if submitted_email != email or (mobile and submitted_mobile and submitted_mobile != mobile):
         return Response({"error": "Use the email and any phone number linked to your account."}, status=400)
     if mobile and not submitted_mobile:

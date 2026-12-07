@@ -509,7 +509,7 @@ const hasRequested = (itemId) => {
                         aria-describedby="verified-contact-help"
                       />
                     </label>
-                    <p id="verified-contact-help" className="verified-contact-help">Email verification is required to sign in. Phone verification is not enabled on the current Firebase plan, so unverified phone numbers are not collected.</p>
+                    <p id="verified-contact-help" className="verified-contact-help">Your email and phone number are verified through Firebase Authentication.</p>
                     <label>
                       Address
                       <textarea

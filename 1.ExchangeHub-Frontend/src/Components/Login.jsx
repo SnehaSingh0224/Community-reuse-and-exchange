@@ -91,7 +91,7 @@ const Login = () => {
             <button type="submit" className="auth-submit" disabled={isSubmitting}>{isSubmitting ? "Checking your account…" : "Sign in"}<span aria-hidden="true">↗</span></button>
           </form>
           <p className="auth-switch">New to the neighbourhood? <Link to="/register">Create an account</Link></p>
-          <p className="auth-security"><span aria-hidden="true">✳</span> A verified email is required. Phone OTP is unavailable on Firebase Spark.</p>
+          <p className="auth-security"><span aria-hidden="true">✳</span> Verified email and phone are required for new accounts. SMS availability follows Firebase’s project limits.</p>
         </section>
       </main>
       <footer className="auth-footer"><span>Exchange<span>Hub</span></span><span>Good things go around.</span></footer>

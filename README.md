@@ -50,11 +50,11 @@ Create two Vercel projects from the same Git repository:
    CORS/CSRF origin lists to include the deployed frontend domain. Add the frontend domain to
    Firebase Authentication authorized domains.
 
-Phone OTP and Firebase Storage require a billing-enabled Firebase project; Cloud Vision may
-also incur Google Cloud charges. This project is on the no-cost Spark plan, so phone OTP and
-production photo storage are not ready yet. Enabling billing requires the account owner or a
-parent/guardian to review the current pricing and limits. Keep those features disabled until
-that setup is approved. The Firestore database was created in `asia-south1` (Mumbai) with
+Phone authentication is enabled on this Spark project, with Firebase currently showing a
+10-SMS-per-day quota. New registrations verify both email and phone. Firebase Storage requires
+a billing-enabled project (Blaze), and Cloud Vision may incur Google Cloud charges. Listing
+photos stay disabled until the account owner reviews billing, creates the Storage bucket, and
+enables/configures Vision. The Firestore database was created in `asia-south1` (Mumbai) with
 production rules that deny client reads and writes. The backend service account must access
 Firestore only from the server; never add its JSON to the frontend or repository.
 
