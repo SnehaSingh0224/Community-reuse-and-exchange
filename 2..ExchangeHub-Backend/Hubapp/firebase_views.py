@@ -71,7 +71,7 @@ def _cloudinary_config():
         raise ImageStorageConfigurationError("Cloud image uploads are not configured correctly.") from exc
 
 
-def detect_prohibited_items(file_obj, item_name):
+def detect_prohibited_items(file_obj):
     _validate_image(file_obj)
     cloudinary, config = _cloudinary_config()
     import requests
@@ -89,7 +89,6 @@ def detect_prohibited_items(file_obj, item_name):
             ("weapons", "Does this image show a weapon, firearm, ammunition, or combat knife?"),
             ("alcohol products", "Does this image show an alcoholic beverage or alcohol product?"),
             ("counterfeit goods", "Does this image explicitly show counterfeit, fake, or knockoff goods?"),
-            ("name_match", f"Is the main item shown in this image a {item_name[:100]}?"),
         ]
         result = requests.post(
             f"https://api.cloudinary.com/v2/analysis/{config.cloud_name}/analyze/ai_vision_moderation",
@@ -125,7 +124,7 @@ def detect_prohibited_items(file_obj, item_name):
             {"label": label, "category": label}
             for (label, _), value in zip(questions[:5], values[:5]) if value == "yes"
         ]
-        return {"labels": [], "prohibited_items": prohibited, "name_match": values[5] == "yes", "asset_id": asset_id, "public_id": staged["public_id"]}
+        return {"labels": [], "prohibited_items": prohibited, "asset_id": asset_id, "public_id": staged["public_id"]}
     except ImageScreeningServiceError:
         try:
             if "asset_id" in locals():
@@ -473,9 +472,9 @@ def add_item_api(request):
     if listing_type == "sale":
         late_fee = 0
     if not uploaded:
-        return Response({"error": "Upload an item photo so we can check it for prohibited items and verify it matches the item name."}, status=400)
+        return Response({"error": "Upload an item photo so we can check it for prohibited items."}, status=400)
     try:
-        analysis = detect_prohibited_items(uploaded, item_name)
+        analysis = detect_prohibited_items(uploaded)
     except ValueError as exc:
         return Response({"error": str(exc)}, status=400)
     except (ImageScreeningConfigurationError, ImageStorageConfigurationError) as exc:
@@ -486,9 +485,6 @@ def add_item_api(request):
         discard_screened_image(analysis)
         labels = ", ".join(entry["label"] for entry in analysis["prohibited_items"])
         return Response({"error": f"This photo appears to show a prohibited item ({labels}). It cannot be listed.", "prohibited_items": analysis["prohibited_items"]}, status=400)
-    if not analysis["name_match"]:
-        discard_screened_image(analysis)
-        return Response({"error": "The item and its image do not match.", "image_check": "name_mismatch"}, status=400)
     try:
         image_path = publish_screened_image(analysis)
         item_id = store.next_id("items")
