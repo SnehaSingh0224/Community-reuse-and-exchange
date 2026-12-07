@@ -53,6 +53,7 @@ def _cloudinary_config():
         raise ImageStorageConfigurationError("Cloud image uploads are not configured. Contact the site administrator.")
     try:
         import cloudinary
+        import cloudinary.uploader
         parsed = urlsplit(CLOUDINARY_URL)
         cloudinary.config(
             cloud_name=parsed.hostname,
