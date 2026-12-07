@@ -50,10 +50,11 @@ synonyms). Listings with a
 prohibited label or a name/photo mismatch are rejected with detected labels so
 the seller can correct the listing and retry.
 
-To enable photo screening, enable the Cloud Vision API and set the restricted
-`GOOGLE_CLOUD_VISION_API_KEY` as a secret on the backend's Vercel Production
-environment. Restrict the key to Cloud Vision. Do not put the key in frontend
-code or commit it to source control.
+To enable photo screening, enable the Cloud Vision API on the same Google Cloud
+project. The backend calls it with the existing short-lived Vercel OIDC identity
+and the Cloud Vision OAuth scope; no API key or service-account key is needed.
+The caller may also need `serviceusage.services.use` on the project for quota
+accounting, which is granted by the **Service Usage Consumer** role.
 
 After both backend services are verified, set `VITE_MARKETPLACE_IMAGES_ENABLED=true`
 on the frontend's Vercel Production environment and redeploy. If the key is

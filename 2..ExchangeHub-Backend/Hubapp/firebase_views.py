@@ -8,9 +8,7 @@ import json
 import os
 import re
 import uuid
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
 
 from django.conf import settings
 from rest_framework.decorators import api_view
@@ -61,9 +59,6 @@ class StorageConfigurationError(Exception):
 
 
 def detect_prohibited_items(file_obj):
-    api_key = os.environ.get("GOOGLE_CLOUD_VISION_API_KEY", "").strip()
-    if not api_key:
-        raise VisionConfigurationError("Image screening is not configured. Contact the site administrator.")
     if file_obj.size > MAX_IMAGE_SIZE:
         raise ValueError("Images must be 10 MB or smaller.")
     extension = os.path.splitext(file_obj.name)[1].lower()
@@ -75,12 +70,21 @@ def detect_prohibited_items(file_obj):
     if not image_bytes:
         raise ValueError("The uploaded image is empty.")
 
-    body = json.dumps({"requests": [{"image": {"content": base64.b64encode(image_bytes).decode("ascii")}, "features": [{"type": "LABEL_DETECTION", "maxResults": 50}]}]}).encode("utf-8")
-    request = Request(f"https://vision.googleapis.com/v1/images:annotate?key={api_key}", data=body, headers={"Content-Type": "application/json"}, method="POST")
+    body = {"requests": [{"image": {"content": base64.b64encode(image_bytes).decode("ascii")}, "features": [{"type": "LABEL_DETECTION", "maxResults": 50}]}]}
     try:
-        with urlopen(request, timeout=15) as response:
-            result = json.loads(response.read())
-    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        from google.auth.transport.requests import AuthorizedSession
+
+        credentials = store.google_cloud_credentials(scopes=["https://www.googleapis.com/auth/cloud-vision"])
+        if credentials is None:
+            raise VisionConfigurationError("Image screening is not configured. Contact the site administrator.")
+        response = AuthorizedSession(credentials).post(
+            "https://vision.googleapis.com/v1/images:annotate", json=body, timeout=15
+        )
+        response.raise_for_status()
+        result = response.json()
+    except VisionConfigurationError:
+        raise
+    except Exception as exc:
         raise VisionServiceError("Could not screen the photo. Please try again later.") from exc
 
     responses = result.get("responses") or []
