@@ -4,14 +4,11 @@ import os
 import secrets
 from pathlib import Path
 
-from django.core.exceptions import ImproperlyConfigured
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").strip().lower() == "true"
-if not os.environ.get("FIREBASE_PROJECT_ID"):
-    raise ImproperlyConfigured("Set FIREBASE_PROJECT_ID before deploying the ExchangeHub API.")
+FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "exchangehub-35e96").strip()
 
 
 def csv_setting(name, default=""):

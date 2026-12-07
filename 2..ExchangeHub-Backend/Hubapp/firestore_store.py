@@ -70,7 +70,7 @@ def google_cloud_credentials(scopes=None):
 
 @lru_cache(maxsize=1)
 def client():
-    project_id = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+    project_id = os.environ.get("FIREBASE_PROJECT_ID", "exchangehub-35e96").strip()
     if not project_id:
         raise StoreConfigurationError("Set FIREBASE_PROJECT_ID for the backend.")
 

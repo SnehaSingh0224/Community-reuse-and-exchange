@@ -16,7 +16,7 @@ from . import firestore_store as store
 from .firestore_store import StoreConfigurationError
 
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
-FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "exchangehub-35e96").strip()
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
 CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL", "").strip()
 _google_auth_request = None
