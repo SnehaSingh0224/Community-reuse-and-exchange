@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 from math import ceil
 import json
+import logging
 import os
 import re
 import uuid
@@ -20,6 +21,7 @@ FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "exchangehub-35e96")
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
 CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL", "").strip()
 _google_auth_request = None
+logger = logging.getLogger(__name__)
 
 class ImageScreeningConfigurationError(Exception):
     pass
@@ -94,8 +96,24 @@ def detect_prohibited_items(file_obj, item_name):
             json={"source": {"asset_id": asset_id}, "rejection_questions": [q for _, q in questions]},
             timeout=30,
         )
+        if result.status_code == 403:
+            raise ImageScreeningServiceError(
+                "Photo screening is not enabled for this Cloudinary account yet. Please contact the site administrator."
+            )
+        if result.status_code == 401:
+            raise ImageScreeningServiceError(
+                "Photo screening could not authenticate with Cloudinary. Please contact the site administrator."
+            )
+        if result.status_code == 429:
+            raise ImageScreeningServiceError(
+                "Photo screening is temporarily at its usage limit. Please try again later."
+            )
         result.raise_for_status()
         payload = result.json()
+        if result.status_code == 202:
+            raise ImageScreeningServiceError(
+                "Photo screening is still processing. Please try again in a moment."
+            )
         answers = payload.get("data", {}).get("analysis", {}).get("responses", [])
         if len(answers) != len(questions):
             raise ValueError("Incomplete moderation response")
@@ -107,13 +125,24 @@ def detect_prohibited_items(file_obj, item_name):
             for (label, _), value in zip(questions[:5], values[:5]) if value == "yes"
         ]
         return {"labels": [], "prohibited_items": prohibited, "name_match": values[5] == "yes", "asset_id": asset_id, "public_id": staged["public_id"]}
-    except Exception as exc:
+    except ImageScreeningServiceError:
         try:
             if "asset_id" in locals():
                 cloudinary.uploader.destroy(staged["public_id"], resource_type="image", type="private", invalidate=True)
         except Exception:
             pass
-        raise ImageScreeningServiceError("Could not confidently screen this photo. Please try another image later.") from exc
+        raise
+    except Exception as exc:
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning("Cloudinary image screening failed (status=%s, type=%s)", status_code, type(exc).__name__)
+        try:
+            if "asset_id" in locals():
+                cloudinary.uploader.destroy(staged["public_id"], resource_type="image", type="private", invalidate=True)
+        except Exception:
+            pass
+        raise ImageScreeningServiceError(
+            "Photo screening is temporarily unavailable. Please try again later; the listing was not published."
+        ) from exc
 
 
 def resolve_image_url(image_path):
@@ -446,7 +475,7 @@ def add_item_api(request):
     except (ImageScreeningConfigurationError, ImageStorageConfigurationError) as exc:
         return Response({"error": str(exc), "image_check": "screening_unavailable"}, status=503)
     except ImageScreeningServiceError as exc:
-        return Response({"error": str(exc)}, status=503)
+        return Response({"error": str(exc), "image_check": "screening_unavailable"}, status=503)
     if analysis["prohibited_items"]:
         discard_screened_image(analysis)
         labels = ", ".join(entry["label"] for entry in analysis["prohibited_items"])

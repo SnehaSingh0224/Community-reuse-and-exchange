@@ -1,7 +1,6 @@
 import "./User.css";
 import api from "../api";
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
 
 const listingUploadsEnabled = import.meta.env.VITE_MARKETPLACE_IMAGES_ENABLED === "true";
 
@@ -380,16 +379,6 @@ const hasRequested = (itemId) => {
 
   return (
     <>
-      <header>
-        <div id="brand-name">
-          <h1>Community Reuse & Exchange Hub</h1>
-        </div>
-        <div className="components">
-          <NavLink to="/">Home</NavLink>
-          <NavLink to="/login">Logout</NavLink>
-        </div>
-      </header>
-
       <main>
         <div className="user-layout">
           <aside className="user-sidebar">
@@ -446,6 +435,10 @@ const hasRequested = (itemId) => {
           </aside>
 
           <section className="user-content">
+            <div className="user-page-heading">
+              <p className="eyebrow">Your community marketplace</p>
+              <h1>Reuse &amp; Exchange Hub</h1>
+            </div>
             {section === "profile" && user && (
               <div className="user-hero">
                 <div className="hero-copy">
@@ -976,8 +969,10 @@ const hasRequested = (itemId) => {
         </div>
       </main>
 
-      <footer>
-        <h4>&copy; 2025 All Rights Reserved SAK Informatics</h4>
+      <footer className="user-footer">
+        <span className="footer-brand">Exchange<span>Hub</span></span>
+        <span>Good things go around.</span>
+        <span>© {new Date().getFullYear()} ExchangeHub</span>
       </footer>
     </>
   );

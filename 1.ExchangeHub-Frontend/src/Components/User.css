@@ -1,18 +1,22 @@
 .user-layout {
-  display: flex;
-  min-height: calc(100vh - 100px);
+  display: grid;
+  grid-template-columns: 256px minmax(0, 1fr);
+  align-items: stretch;
+  min-height: calc(100vh - 78px);
 }
 
 .user-sidebar {
-  width: 240px;
+  width: auto;
   background: linear-gradient(180deg, #285745, #1b4338);
   padding: 20px 16px;
   display: flex;
   flex-direction: column;
-  position: fixed;
-  left: 0;
+  position: sticky;
   top: 78px;
-  height: calc(100vh - 78px);
+  align-self: start;
+  min-height: calc(100vh - 78px);
+  max-height: calc(100vh - 78px);
+  overflow-y: auto;
   box-shadow: 8px 0 30px rgba(17, 24, 39, 0.12);
 }
 
@@ -66,10 +70,49 @@
 }
 
 .user-content {
-  flex: 1;
-  margin-left: 240px;
+  min-width: 0;
   padding: 32px 28px 50px;
-  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.user-page-heading {
+  margin: 0 0 24px;
+}
+
+.user-page-heading .eyebrow {
+  margin-bottom: 5px;
+}
+
+.user-page-heading h1 {
+  color: #244b3e;
+  font-size: clamp(1.65rem, 2.5vw, 2.4rem);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+}
+
+.user-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  width: min(1240px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 22px 0 28px;
+  border-top: 1px solid #e4e7dc;
+  color: #8a8e82;
+  font-size: 12px;
+}
+
+.user-footer .footer-brand {
+  color: #244b3e;
+  font-size: 15px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+}
+
+.user-footer .footer-brand span {
+  color: #e76e52;
 }
 
 .user-hero {
@@ -712,20 +755,40 @@
 
 @media (max-width: 900px) {
   .user-layout {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    min-height: auto;
   }
 
   .user-sidebar {
     position: static;
     width: 100%;
+    min-height: 0;
+    max-height: none;
     height: auto;
     top: auto;
     padding: 16px 12px 10px;
+    overflow: visible;
   }
 
   .user-content {
-    margin-left: 0;
     padding: 22px 16px 30px;
+  }
+
+  .user-sidebar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .sidebar-profile {
+    grid-column: 1 / -1;
+  }
+
+  .user-sidebar button {
+    margin: 0;
+    padding: 12px 10px;
+    font-size: 13px;
   }
 
   .user-hero {
@@ -739,6 +802,20 @@
 }
 
 @media (max-width: 620px) {
+  .user-sidebar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .user-page-heading {
+    margin-bottom: 18px;
+  }
+
+  .user-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    width: calc(100% - 32px);
+  }
+
   .user-box {
     padding: 18px 14px;
   }
