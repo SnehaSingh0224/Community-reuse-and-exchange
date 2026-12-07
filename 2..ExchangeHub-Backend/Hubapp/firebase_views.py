@@ -3,170 +3,158 @@
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 from math import ceil
-import base64
 import json
 import os
 import re
 import uuid
-from urllib.parse import quote
+from urllib.parse import unquote, urlsplit
 
-from django.conf import settings
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from . import firestore_store as store
 from .firestore_store import StoreConfigurationError
 
-BASE_DIR = settings.BASE_DIR
-UPLOAD_DIR = BASE_DIR / "static" / "uploads"
-# Vercel's deployment filesystem is read-only. Local development can still use
-# Django's static upload directory; Vercel requires durable object storage and
-# already rejects uploads when no bucket is configured.
-if not os.environ.get("VERCEL"):
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
 FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
-FIREBASE_STORAGE_BUCKET = os.environ.get("FIREBASE_STORAGE_BUCKET", "").strip()
+CLOUDINARY_URL = os.environ.get("CLOUDINARY_URL", "").strip()
 _google_auth_request = None
 
-PROHIBITED_IMAGE_LABELS = {
-    "illicit drugs": {"cannabis", "cocaine", "crack cocaine", "drug", "drug paraphernalia", "heroin", "marijuana", "methamphetamine", "narcotic", "opium"},
-    "tobacco and nicotine products": {"cigar", "cigarette", "e-cigarette", "electronic cigarette", "hookah", "tobacco", "vape", "vaping"},
-    "weapons": {"ammunition", "automatic firearm", "bullet", "firearm", "gun", "handgun", "knife", "pistol", "rifle", "shotgun", "sword", "weapon"},
-    "alcohol products": {"alcohol", "alcoholic beverage", "beer", "beer bottle", "bourbon", "brandy", "champagne", "cider", "liquor", "rum", "spirit", "vodka", "whiskey", "whisky", "wine", "wine bottle"},
-    "counterfeit goods": {"counterfeit", "fake goods", "forgery", "imitation goods", "knockoff", "replica"},
-}
-ITEM_NAME_STOPWORDS = {"a", "an", "and", "condition", "for", "good", "item", "new", "of", "old", "pair", "product", "set", "the", "used", "with"}
-ITEM_LABEL_SYNONYMS = (
-    {"bicycle", "bike"}, {"bookcase", "bookshelf"}, {"cellphone", "mobile", "phone", "smartphone"},
-    {"couch", "sofa"}, {"desktop", "pc", "computer"}, {"earphone", "earphones", "headphone", "headphones", "headset"},
-    {"footwear", "shoe", "shoes", "sneaker", "sneakers"}, {"fridge", "refrigerator"}, {"handbag", "purse"},
-    {"laptop", "notebook"}, {"television", "tv"}, {"wardrobe", "cupboard"},
-)
-
-
-class VisionConfigurationError(Exception):
+class ImageScreeningConfigurationError(Exception):
     pass
 
 
-class VisionServiceError(Exception):
+class ImageScreeningServiceError(Exception):
     pass
 
 
-class StorageConfigurationError(Exception):
+class ImageStorageConfigurationError(Exception):
     pass
 
 
-def detect_prohibited_items(file_obj):
+def _validate_image(file_obj):
     if file_obj.size > MAX_IMAGE_SIZE:
         raise ValueError("Images must be 10 MB or smaller.")
     extension = os.path.splitext(file_obj.name)[1].lower()
     allowed_types = {"image/jpeg": {".jpg", ".jpeg"}, "image/png": {".png"}, "image/webp": {".webp"}}
     if extension not in allowed_types.get(file_obj.content_type, set()):
         raise ValueError("Upload a JPG, PNG, or WebP photo to create a listing.")
-    image_bytes = file_obj.read()
     file_obj.seek(0)
-    if not image_bytes:
+    if not file_obj.size:
         raise ValueError("The uploaded image is empty.")
+    return extension
 
-    body = {"requests": [{"image": {"content": base64.b64encode(image_bytes).decode("ascii")}, "features": [{"type": "LABEL_DETECTION", "maxResults": 50}]}]}
+
+def _cloudinary_config():
+    if not CLOUDINARY_URL.startswith("cloudinary://"):
+        raise ImageStorageConfigurationError("Cloud image uploads are not configured. Contact the site administrator.")
     try:
-        from google.auth.transport.requests import AuthorizedSession
-
-        credentials = store.google_cloud_credentials(scopes=["https://www.googleapis.com/auth/cloud-vision"])
-        if credentials is None:
-            raise VisionConfigurationError("Image screening is not configured. Contact the site administrator.")
-        response = AuthorizedSession(credentials).post(
-            "https://vision.googleapis.com/v1/images:annotate", json=body, timeout=15
+        import cloudinary
+        parsed = urlsplit(CLOUDINARY_URL)
+        cloudinary.config(
+            cloud_name=parsed.hostname,
+            api_key=unquote(parsed.username or ""),
+            api_secret=unquote(parsed.password or ""),
+            secure=True,
         )
-        response.raise_for_status()
-        result = response.json()
-    except VisionConfigurationError:
+        config = cloudinary.config()
+        if not all([config.cloud_name, config.api_key, config.api_secret]):
+            raise ValueError("Incomplete Cloudinary credentials")
+        return cloudinary, config
+    except ImageStorageConfigurationError:
         raise
     except Exception as exc:
-        raise VisionServiceError("Could not screen the photo. Please try again later.") from exc
-
-    responses = result.get("responses") or []
-    if not responses or responses[0].get("error"):
-        raise VisionServiceError("The image screening service could not analyze this photo.")
-    labels, prohibited = [], []
-    for annotation in responses[0].get("labelAnnotations", []):
-        label = (annotation.get("description") or "").strip()
-        normalized = re.sub(r"[^a-z0-9]+", " ", label.lower()).strip()
-        if float(annotation.get("score", 0)) < 0.55:
-            continue
-        labels.append(label)
-        for category, terms in PROHIBITED_IMAGE_LABELS.items():
-            if normalized in terms:
-                prohibited.append({"label": label, "category": category})
-                break
-    return {"labels": labels, "prohibited_items": prohibited}
+        raise ImageStorageConfigurationError("Cloud image uploads are not configured correctly.") from exc
 
 
-def item_name_matches_image(item_name, labels):
-    normalize = lambda value: re.sub(r"[^a-z0-9]+", " ", value.lower()).split()
-    item_tokens = {token for token in normalize(item_name) if token not in ITEM_NAME_STOPWORDS and not token.isdigit()}
-    label_tokens = {token for label in labels for token in normalize(label)}
-    for synonym_group in ITEM_LABEL_SYNONYMS:
-        if label_tokens & synonym_group:
-            label_tokens.update(synonym_group)
-    return bool(item_tokens and item_tokens & label_tokens)
+def detect_prohibited_items(file_obj, item_name):
+    _validate_image(file_obj)
+    cloudinary, config = _cloudinary_config()
+    import requests
 
-
-def _storage_bucket():
-    if not FIREBASE_STORAGE_BUCKET:
-        return None
     try:
-        from google.cloud import storage
-        credentials = store.google_cloud_credentials()
-        client = storage.Client(project=FIREBASE_PROJECT_ID, credentials=credentials)
-        return client.bucket(FIREBASE_STORAGE_BUCKET)
+        staged = cloudinary.uploader.upload(
+            file_obj, resource_type="image", type="private",
+            public_id=f"exchangehub/staging/{uuid.uuid4().hex}",
+            overwrite=False, unique_filename=False,
+        )
+        asset_id = staged["asset_id"]
+        questions = [
+            ("illicit drugs", "Does this image show illicit drugs or drug paraphernalia?"),
+            ("tobacco and nicotine products", "Does this image show tobacco, cigarettes, vaping products, or nicotine products?"),
+            ("weapons", "Does this image show a weapon, firearm, ammunition, or combat knife?"),
+            ("alcohol products", "Does this image show an alcoholic beverage or alcohol product?"),
+            ("counterfeit goods", "Does this image explicitly show counterfeit, fake, or knockoff goods?"),
+            ("name_match", f"Is the main item shown in this image a {item_name[:100]}?"),
+        ]
+        result = requests.post(
+            f"https://api.cloudinary.com/v2/analysis/{config.cloud_name}/analyze/ai_vision_moderation",
+            auth=(config.api_key, config.api_secret),
+            json={"source": {"asset_id": asset_id}, "rejection_questions": [q for _, q in questions]},
+            timeout=30,
+        )
+        result.raise_for_status()
+        payload = result.json()
+        answers = payload.get("data", {}).get("analysis", {}).get("responses", [])
+        if len(answers) != len(questions):
+            raise ValueError("Incomplete moderation response")
+        values = [str(answer.get("value", "unknown")).strip().lower() for answer in answers]
+        if any(value not in {"yes", "no"} for value in values):
+            raise ValueError("The moderation service returned an uncertain result")
+        prohibited = [
+            {"label": label, "category": label}
+            for (label, _), value in zip(questions[:5], values[:5]) if value == "yes"
+        ]
+        return {"labels": [], "prohibited_items": prohibited, "name_match": values[5] == "yes", "asset_id": asset_id, "public_id": staged["public_id"]}
     except Exception as exc:
-        raise StorageConfigurationError("Cloud image storage is not configured correctly.") from exc
+        try:
+            if "asset_id" in locals():
+                cloudinary.uploader.destroy(staged["public_id"], resource_type="image", type="private", invalidate=True)
+        except Exception:
+            pass
+        raise ImageScreeningServiceError("Could not confidently screen this photo. Please try another image later.") from exc
 
 
 def resolve_image_url(image_path):
-    if not image_path or not image_path.startswith("gs://"):
-        return image_path or ""
-    bucket_name, _, object_name = image_path[5:].partition("/")
-    bucket = _storage_bucket()
-    if not bucket:
-        return ""
-    try:
-        blob = bucket.blob(object_name)
-        if bucket.name != bucket_name:
-            return ""
-        blob.reload()
-        metadata = blob.metadata or {}
-        download_token = metadata.get("firebaseStorageDownloadTokens", "").split(",")[0].strip()
-        if not download_token:
-            return ""
-        encoded_object = quote(object_name, safe="")
-        return f"https://firebasestorage.googleapis.com/v0/b/{bucket.name}/o/{encoded_object}?alt=media&token={quote(download_token, safe='')}"
-    except Exception:
-        return ""
+    return image_path or ""
 
 
 def save_uploaded_image(file_obj, image_kind="listings"):
     if file_obj is None:
         return ""
-    extension = os.path.splitext(file_obj.name)[1].lower() or ".jpg"
-    filename = f"{uuid.uuid4().hex}{extension}"
-    bucket = _storage_bucket()
-    if bucket:
-        object_name = f"uploads/{image_kind}/{filename}"
-        blob = bucket.blob(object_name)
-        blob.metadata = {"firebaseStorageDownloadTokens": uuid.uuid4().hex}
-        blob.upload_from_file(file_obj, rewind=True, content_type=file_obj.content_type)
-        return f"gs://{bucket.name}/{object_name}"
-    if os.environ.get("VERCEL"):
-        raise StorageConfigurationError("Cloud image storage is required to publish uploads.")
-    path = UPLOAD_DIR / filename
-    with open(path, "wb") as destination:
-        for chunk in file_obj.chunks():
-            destination.write(chunk)
-    return f"/static/uploads/{filename}"
+    _validate_image(file_obj)
+    cloudinary, _ = _cloudinary_config()
+    try:
+        result = cloudinary.uploader.upload(
+            file_obj, resource_type="image", type="upload",
+            public_id=f"exchangehub/{image_kind}/{uuid.uuid4().hex}",
+            overwrite=False, unique_filename=False,
+        )
+        return result["secure_url"]
+    except Exception as exc:
+        raise ImageStorageConfigurationError("Could not save the photo. Please try again.") from exc
+
+
+def discard_screened_image(analysis):
+    try:
+        cloudinary, _ = _cloudinary_config()
+        cloudinary.uploader.destroy(analysis["public_id"], resource_type="image", type="private", invalidate=True)
+    except Exception:
+        pass
+
+
+def publish_screened_image(analysis):
+    cloudinary, _ = _cloudinary_config()
+    try:
+        published = cloudinary.uploader.rename(
+            analysis["public_id"], f"exchangehub/listings/{uuid.uuid4().hex}",
+            resource_type="image", type="private", to_type="upload", invalidate=True,
+        )
+        return published["secure_url"]
+    except Exception as exc:
+        discard_screened_image(analysis)
+        raise ImageStorageConfigurationError("Could not publish the screened photo. Please try again.") from exc
 
 
 def _now():
@@ -412,7 +400,7 @@ def update_profile_api(request):
     if uploaded:
         try:
             image_path = save_uploaded_image(uploaded, "profiles")
-        except StorageConfigurationError as exc:
+        except ImageStorageConfigurationError as exc:
             return Response({"error": str(exc)}, status=503)
     try:
         store.update("users1", user["_doc_id"], {"address": address, "profile_image": image_path})
@@ -464,23 +452,25 @@ def add_item_api(request):
     if not uploaded:
         return Response({"error": "Upload an item photo so we can check it for prohibited items and verify it matches the item name."}, status=400)
     try:
-        analysis = detect_prohibited_items(uploaded)
+        analysis = detect_prohibited_items(uploaded, item_name)
     except ValueError as exc:
         return Response({"error": str(exc)}, status=400)
-    except VisionConfigurationError as exc:
+    except (ImageScreeningConfigurationError, ImageStorageConfigurationError) as exc:
         return Response({"error": str(exc), "image_check": "screening_unavailable"}, status=503)
-    except VisionServiceError as exc:
+    except ImageScreeningServiceError as exc:
         return Response({"error": str(exc)}, status=503)
     if analysis["prohibited_items"]:
+        discard_screened_image(analysis)
         labels = ", ".join(entry["label"] for entry in analysis["prohibited_items"])
         return Response({"error": f"This photo appears to show a prohibited item ({labels}). It cannot be listed.", "prohibited_items": analysis["prohibited_items"]}, status=400)
-    if not item_name_matches_image(item_name, analysis["labels"]):
-        return Response({"error": "The item and its image do not match.", "image_check": "name_mismatch", "detected_labels": analysis["labels"]}, status=400)
+    if not analysis["name_match"]:
+        discard_screened_image(analysis)
+        return Response({"error": "The item and its image do not match.", "image_check": "name_mismatch"}, status=400)
     try:
-        image_path = save_uploaded_image(uploaded)
+        image_path = publish_screened_image(analysis)
         item_id = store.next_id("items")
         store.save("items", item_id, {"id": item_id, "user_id": owner["id"], "item_name": item_name, "description": description, "price": price, "image_url": image_path, "listing_type": listing_type, "late_fee_per_day": late_fee, "status": "active", "created_at": _now()})
-    except (StorageConfigurationError, StoreConfigurationError) as exc:
+    except (ImageStorageConfigurationError, StoreConfigurationError) as exc:
         return Response({"error": str(exc)}, status=503)
     return Response({"success": "Item added successfully", "image_check": "passed"}, status=201)
 

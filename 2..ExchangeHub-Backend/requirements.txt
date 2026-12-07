@@ -4,4 +4,5 @@ django-cors-headers>=4.7,<5.0
 google-auth[requests]>=2.40,<3.0
 CacheControl>=0.14,<1.0
 google-cloud-firestore>=2.19,<3.0
-google-cloud-storage>=3.17,<4.0
+cloudinary>=1.44,<2.0
+requests>=2.32,<3.0
