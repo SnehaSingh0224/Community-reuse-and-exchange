@@ -38,7 +38,11 @@ const Login = () => {
       localStorage.removeItem("adminChatToken")
       navigate(data.role === "admin" ? "/admin" : "/user")
     } catch (error) {
-      setMessage(error.response?.data?.error || "We couldn't sign you in. Check your email and password, then try again.")
+      const backendError = error.response?.data?.error
+      const isBackendFailure = error.response && !backendError
+      setMessage(backendError || (isBackendFailure
+        ? "Your sign-in details were accepted, but ExchangeHub couldn't load your account. Please try again shortly."
+        : "We couldn't sign you in. Check your email and password, then try again."))
       if (error.response?.status) await signOut(auth).catch(() => {})
     } finally {
       setIsSubmitting(false)

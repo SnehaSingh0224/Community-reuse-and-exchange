@@ -18,7 +18,10 @@ def csv_setting(name, default=""):
     return [value.strip() for value in os.environ.get(name, default).split(",") if value.strip()]
 
 
-ALLOWED_HOSTS = csv_setting("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+default_hosts = "localhost,127.0.0.1"
+if os.environ.get("VERCEL"):
+    default_hosts = ".vercel.app," + default_hosts
+ALLOWED_HOSTS = csv_setting("DJANGO_ALLOWED_HOSTS", default_hosts)
 CORS_ALLOWED_ORIGINS = csv_setting("CORS_ALLOWED_ORIGINS")
 CSRF_TRUSTED_ORIGINS = csv_setting("CSRF_TRUSTED_ORIGINS")
 CORS_ALLOW_ALL_ORIGINS = False
