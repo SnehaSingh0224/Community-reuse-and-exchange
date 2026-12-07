@@ -336,7 +336,7 @@ def register_api(request):
 
 @api_view(["POST"])
 def login_api(request):
-    claims, error = verify_firebase_identity(request)
+    claims, error = verify_firebase_identity(request, require_phone=True)
     if error:
         return Response({"error": error[0]}, status=error[1])
     email = (claims.get("email") or "").strip().lower()

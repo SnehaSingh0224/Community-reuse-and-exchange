@@ -51,7 +51,8 @@ Create two Vercel projects from the same Git repository:
    Firebase Authentication authorized domains.
 
 Phone authentication is enabled on this Spark project, with Firebase currently showing a
-10-SMS-per-day quota. New registrations verify both email and phone. Firebase Storage requires
+10-SMS-per-day quota. Registrations and sign-ins require a verified email and phone; existing
+email-only accounts are prompted to link a phone on their next successful sign-in. Firebase Storage requires
 a billing-enabled project (Blaze), and Cloud Vision may incur Google Cloud charges. Listing
 photos stay disabled until the account owner reviews billing, creates the Storage bucket, and
 enables/configures Vision. The Firestore database was created in `asia-south1` (Mumbai) with
