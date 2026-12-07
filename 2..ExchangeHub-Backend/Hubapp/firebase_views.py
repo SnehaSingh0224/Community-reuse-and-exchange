@@ -79,7 +79,7 @@ def detect_prohibited_items(file_obj, item_name):
     try:
         staged = cloudinary.uploader.upload(
             file_obj, resource_type="image", type="private",
-            public_id=f"exchangehub/staging/{uuid.uuid4().hex}",
+            public_id=f"exchangehub/staging/{uuid.uuid4().hex}", asset_folder="exchangehub/staging",
             overwrite=False, unique_filename=False,
         )
         asset_id = staged["asset_id"]
@@ -163,7 +163,7 @@ def save_uploaded_image(file_obj, image_kind="listings"):
     try:
         result = cloudinary.uploader.upload(
             file_obj, resource_type="image", type="upload",
-            public_id=f"exchangehub/{image_kind}/{uuid.uuid4().hex}",
+            public_id=f"exchangehub/{image_kind}/{uuid.uuid4().hex}", asset_folder=f"exchangehub/{image_kind}",
             overwrite=False, unique_filename=False,
         )
         return result["secure_url"]
@@ -182,7 +182,7 @@ def discard_screened_image(analysis):
 def publish_screened_image(analysis):
     cloudinary, _ = _cloudinary_config()
     try:
-        published = cloudinary.uploader.rename(
+        cloudinary.uploader.explicit(analysis["public_id"], resource_type="image", type="private", asset_folder="exchangehub/listings"); published = cloudinary.uploader.rename(
             analysis["public_id"], f"exchangehub/listings/{uuid.uuid4().hex}",
             resource_type="image", type="private", to_type="upload", invalidate=True,
         )
