@@ -3,9 +3,11 @@
 ## Firebase Spark compatibility
 
 The application can use the free Firestore database and Firebase email/password
-authentication on Spark. The backend still needs a server-only Firebase service
-account with Firestore access, configured in the hosting environment; never put
-that credential in the frontend or source control.
+authentication on Spark. The Vercel backend is configured for keyless OIDC
+federation: Vercel receives short-lived Firestore credentials for its production
+deployment, without a downloaded service-account key. Local development can use
+Google Application Default Credentials. Never put a service-account key in the
+frontend or source control.
 
 Spark does not provide Firebase phone-verification SMS or access to Firebase
 Storage. Signup therefore verifies email and does not collect a phone number.
@@ -15,6 +17,18 @@ scanner is unavailable; do not tell members a photo was screened when it was not
 The existing Vision API scanner requires a billing-enabled Google Cloud project,
 even though its first 1,000 label detections per month are priced at no charge.
 These are platform limits, not Firebase code settings.
+
+### Vercel keyless Firestore access
+
+Configure a Google Cloud Workload Identity Federation pool/provider for the Vercel
+team `elp13`, and create a service account with only the **Cloud Datastore User**
+role. Bind the exact Vercel production subject
+`owner:elp13:project:exchangehub-api:environment:production` to that service
+account with **Workload Identity User**. On the Vercel project, enable Secure
+Backend Access (OIDC) and set `GCP_PROJECT_NUMBER`,
+`GCP_WORKLOAD_IDENTITY_POOL_ID`, `GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID`, and
+`GCP_SERVICE_ACCOUNT_EMAIL`. The project ID remains
+`FIREBASE_PROJECT_ID=exchangehub-35e96`.
 
 Item photos are screened with Google Cloud Vision label detection before the
 backend saves or lists them. A photo upload is required; external image URLs

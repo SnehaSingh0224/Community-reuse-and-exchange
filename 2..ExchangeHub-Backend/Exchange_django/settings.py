@@ -1,16 +1,15 @@
 """Django settings for ExchangeHub, driven by deployment environment variables."""
 
 import os
+import secrets
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "development-only-change-me")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").strip().lower() == "true"
-if not DEBUG and SECRET_KEY == "development-only-change-me":
-    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY in the backend environment before deployment.")
 if not os.environ.get("FIREBASE_PROJECT_ID"):
     raise ImproperlyConfigured("Set FIREBASE_PROJECT_ID before deploying the ExchangeHub API.")
 
@@ -38,6 +37,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "Exchange_django.middleware.VercelOIDCMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
