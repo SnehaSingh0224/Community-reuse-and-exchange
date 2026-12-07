@@ -1,6 +1,6 @@
 import "./User.css";
 import api from "../api";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const listingUploadsEnabled = import.meta.env.VITE_MARKETPLACE_IMAGES_ENABLED === "true";
 
@@ -20,6 +20,7 @@ const User = () => {
   const [listingType, setListingType] = useState("sale");
   const [lateFeePerDay, setLateFeePerDay] = useState("");
   const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedImagePreview, setSelectedImagePreview] = useState("");
   const [imageCheckStatus, setImageCheckStatus] = useState("");
   const [imageCheckState, setImageCheckState] = useState("");
   const [addingItem, setAddingItem] = useState(false);
@@ -34,6 +35,16 @@ const User = () => {
   const [profileForm, setProfileForm] = useState({ email: "", mobile: "", address: "" });
   const [selectedProfileImage, setSelectedProfileImage] = useState(null);
   const [profilePreview, setProfilePreview] = useState("");
+
+  useEffect(() => {
+    if (!selectedImage) {
+      setSelectedImagePreview("");
+      return;
+    }
+    const previewUrl = URL.createObjectURL(selectedImage);
+    setSelectedImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [selectedImage]);
 
   const imageSource = (path) =>
     path?.startsWith("http") ? path : path ? `${import.meta.env.VITE_API_URL || ""}${path}` : "";
@@ -61,7 +72,7 @@ const User = () => {
   };
 
   /* ================= LOAD USER PROFILE ================= */
-  const loadUser = async () => {
+  const loadUser = useCallback(async () => {
     if (!username) return;
 
     const res = await api.get(
@@ -73,7 +84,7 @@ const User = () => {
       mobile: res.data.user.mobile || "",
       address: res.data.user.address || "",
     });
-  };
+  }, [username]);
 
   const saveProfile = async (event) => {
     event.preventDefault();
@@ -100,7 +111,7 @@ const User = () => {
   };
 
   /* ================= LOAD ALL ITEMS (EXCEPT MINE) ================= */
-  const loadItems = async () => {
+  const loadItems = useCallback(async () => {
   if (!username) return;
 
   const res = await api.get(
@@ -108,24 +119,24 @@ const User = () => {
   );
 
   setItems(res.data.items || []);
-};
+}, [username]);
   /* ================= LOAD MY ITEMS ================= */
-  const loadMyItems = async () => {
+  const loadMyItems = useCallback(async () => {
     if (!username) return;
 
     const res = await api.get(
       `/api/user/my-items/?username=${username}`
     );
     setMyItems(res.data.items || []);
-  };
+  }, [username]);
 
   /* ================= LOAD REQUESTS (OWNER SIDE) ================= */
-  const loadRequests = async () => {
+  const loadRequests = useCallback(async () => {
     const res = await api.get(
       `/api/item-requests/?username=${username}`
     );
     setRequests(res.data.requests || []);
-  };
+  }, [username]);
 
   /* ================= ADD ITEM ================= */
   const addItem = async () => {
@@ -156,7 +167,7 @@ const User = () => {
     }
 
     setAddingItem(true);
-    setImageCheckStatus(selectedImage ? "Screening photo for prohibited items..." : "");
+    setImageCheckStatus(selectedImage ? "Securely screening your photo before it can be published…" : "");
     setImageCheckState(selectedImage ? "checking" : "");
     try {
       await api.post("/api/add-item/", formData, {
@@ -181,13 +192,10 @@ const User = () => {
       const screeningUnavailable =
         error.response?.data?.image_check === "screening_unavailable";
       const message = isNameMismatch
-        ? "The item and it's image is not matched"
+        ? "This photo does not appear to match the item name. Try a clearer photo or a more specific name."
         : error.response?.data?.error || "Could not add item";
       setImageCheckStatus(message);
       setImageCheckState(screeningUnavailable ? "warning" : "blocked");
-      if (isNameMismatch) {
-        alert(message);
-      }
     } finally {
       setAddingItem(false);
     }
@@ -261,7 +269,7 @@ const User = () => {
     }
   };
 
-  const loadRequestedItems = async () => {
+  const loadRequestedItems = useCallback(async () => {
   if (!username) return;
 
   const res = await api.get(
@@ -269,7 +277,7 @@ const User = () => {
   );
 
   setRequestedItems(res.data.items || []);
-};
+}, [username]);
 
   const loadChatConversations = async () => {
     if (!username) return;
@@ -317,7 +325,7 @@ const hasRequested = (itemId) => {
     loadMyItems();
     loadRequests();
     loadRequestedItems(); 
-  }, []);
+  }, [loadUser, loadItems, loadMyItems, loadRequests, loadRequestedItems]);
 
   useEffect(() => {
     if (section !== "chat" || !username) return;
@@ -557,8 +565,9 @@ const hasRequested = (itemId) => {
               <div className="user-box form-box">
                 <h2>Add Item</h2>
                 <p className="image-screening-note">
+                  <span className="screening-shield" aria-hidden="true">✓</span>
                   {listingUploadsEnabled
-                    ? "Listing photos are public. Photograph only the item; leave out faces, addresses, and personal details. Automated screening checks for drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods, then compares the photo with the listing name. It can miss or mislabel items, so review each listing carefully."
+                    ? "Every photo is checked before it can be published. Screening looks for drugs, tobacco and nicotine, weapons, alcohol, and counterfeit goods, and checks that the photo matches your item name. Checks can make mistakes, so only photograph the item and leave out faces, addresses, and personal details."
                     : "Listings are paused until cloud image storage and prohibited-item screening are enabled. Photos and listing details are not being collected yet."}
                 </p>
 
@@ -612,27 +621,40 @@ const hasRequested = (itemId) => {
                   disabled={!listingUploadsEnabled}
                 />
 
-                <input
-                  type="file"
-                  accept="image/*"
-                  required
-                  disabled={!listingUploadsEnabled}
-                  onChange={(e) => {
-                    setSelectedImage(e.target.files?.[0] || null);
-                    setImageCheckStatus("");
-                    setImageCheckState("");
-                  }}
-                />
+                <label className="listing-photo-label" htmlFor="item-photo-upload">
+                  <span className="photo-upload-icon" aria-hidden="true">＋</span>
+                  <span><strong>{selectedImage ? "Choose a different photo" : "Choose an item photo"}</strong><small>JPG, PNG, or WebP · up to 10 MB</small></span>
+                  <input
+                    id="item-photo-upload"
+                    className="listing-photo-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    required
+                    disabled={!listingUploadsEnabled || addingItem}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] || null;
+                      setImageCheckStatus("");
+                      setImageCheckState("");
+                      if (file && file.size > 10 * 1024 * 1024) {
+                        setSelectedImage(null);
+                        setImageCheckStatus("Photos must be 10 MB or smaller. Choose a smaller image and try again.");
+                        setImageCheckState("blocked");
+                        event.target.value = "";
+                        return;
+                      }
+                      setSelectedImage(file);
+                    }}
+                  />
+                </label>
 
                 {selectedImage && (
-                  <img
-                    src={URL.createObjectURL(selectedImage)}
-                    alt="Selected item preview"
-                    className="selected-image-preview"
-                  />
+                  <div className="selected-image-card">
+                    <img src={selectedImagePreview} alt={`Preview of ${itemName || "selected item"}`} className="selected-image-preview" />
+                    <span><strong>{selectedImage.name}</strong><small>{(selectedImage.size / (1024 * 1024)).toFixed(1)} MB · screening runs when you add the item</small></span>
+                  </div>
                 )}
                 {imageCheckStatus && (
-                  <p className={`image-check-status ${imageCheckState}`} role="status">
+                  <p className={`image-check-status ${imageCheckState}`} role={imageCheckState === "blocked" ? "alert" : "status"} aria-live="polite">
                     {imageCheckStatus}
                   </p>
                 )}
@@ -969,11 +991,6 @@ const hasRequested = (itemId) => {
         </div>
       </main>
 
-      <footer className="user-footer">
-        <span className="footer-brand">Exchange<span>Hub</span></span>
-        <span>Good things go around.</span>
-        <span>© {new Date().getFullYear()} ExchangeHub</span>
-      </footer>
     </>
   );
 };

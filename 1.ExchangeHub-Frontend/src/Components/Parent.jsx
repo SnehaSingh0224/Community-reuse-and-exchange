@@ -14,22 +14,6 @@ const Parent = () => {
 
 
   // Load Staff Details
-  const loadParent = async () => {
-    const username = localStorage.getItem("username");
-    const res = await api.get(
-      `/api/parentdetails/?username=${username}`
-    );
-    setParent(res.data.parent);
-  };
-
-  const loadChildren = async () => {
-  const username = localStorage.getItem("username");
-  const res = await api.get(
-    `/api/parent/children/?username=${username}`
-  );
-  setChildren(res.data.children || []);
-};
-
 const loadAttendance = async (student_id) => {
   const res = await api.get(
     `/api/parent/child-attendance/?student_id=${student_id}`
@@ -45,9 +29,28 @@ const loadGrades = async (student_id) => {
 };
 
   useEffect(() => {
-  loadParent();
-  loadChildren();
-}, []);
+    let cancelled = false;
+    const loadParentData = async () => {
+      const username = localStorage.getItem("username");
+      try {
+        const [parentResponse, childrenResponse] = await Promise.all([
+          api.get("/api/parentdetails/", { params: { username } }),
+          api.get("/api/parent/children/", { params: { username } }),
+        ]);
+        if (!cancelled) {
+          setParent(parentResponse.data.parent);
+          setChildren(childrenResponse.data.children || []);
+        }
+      } catch {
+        if (!cancelled) {
+          setParent(null);
+          setChildren([]);
+        }
+      }
+    };
+    loadParentData();
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <>

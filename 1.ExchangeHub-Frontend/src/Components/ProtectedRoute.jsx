@@ -4,11 +4,10 @@ import { useEffect, useState } from "react"
 import { auth } from "../firebase"
 
 const ProtectedRoute = ({ requiredRole, children }) => {
-  const [state, setState] = useState("loading")
+  const [state, setState] = useState(auth ? "loading" : "signed-out")
 
   useEffect(() => {
     if (!auth) {
-      setState("signed-out")
       return undefined
     }
     const unsubscribe = onAuthStateChanged(auth, (user) => {

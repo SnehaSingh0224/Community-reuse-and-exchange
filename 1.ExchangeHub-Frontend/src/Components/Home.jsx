@@ -131,7 +131,6 @@ const Home = () => {
         </section>
       </main>
 
-      <footer className="site-footer"><span className="footer-brand">Exchange<span>Hub</span></span><span>Made for good things going around.</span><span>© {new Date().getFullYear()} ExchangeHub</span></footer>
     </>
   )
 }

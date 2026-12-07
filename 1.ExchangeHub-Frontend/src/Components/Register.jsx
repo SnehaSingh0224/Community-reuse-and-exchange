@@ -100,7 +100,6 @@ const Register = () => {
           <p className="auth-security"><span aria-hidden="true">✳</span> Email verification protects your account. Phone contact details are optional.</p>
         </section>
       </main>
-      <footer className="auth-footer"><span>Exchange<span>Hub</span></span><span>Good things go around.</span></footer>
     </>
   )
 }
