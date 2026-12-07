@@ -3,7 +3,6 @@
 import os
 from pathlib import Path
 
-import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -12,8 +11,8 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "development-only-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").strip().lower() == "true"
 if not DEBUG and SECRET_KEY == "development-only-change-me":
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY in the backend environment before deployment.")
-if not DEBUG and not os.environ.get("DATABASE_URL"):
-    raise ImproperlyConfigured("Set DATABASE_URL to a managed PostgreSQL database before deployment.")
+if not os.environ.get("FIREBASE_PROJECT_ID"):
+    raise ImproperlyConfigured("Set FIREBASE_PROJECT_ID before deploying the ExchangeHub API.")
 
 
 def csv_setting(name, default=""):
@@ -62,11 +61,12 @@ TEMPLATES = [{
 }]
 WSGI_APPLICATION = "Exchange_django.wsgi.application"
 
-DATABASES = {"default": dj_database_url.config(
-    default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-    conn_max_age=0,
-    ssl_require=not DEBUG,
-)}
+# ExchangeHub application records live in Firestore. Django's own database is
+# only a local fallback for built-in framework features; the app API does not use it.
+DATABASES = {"default": {
+    "ENGINE": "django.db.backends.sqlite3",
+    "NAME": BASE_DIR / "db.sqlite3",
+}}
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

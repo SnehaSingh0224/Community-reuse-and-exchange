@@ -5,7 +5,7 @@ ExchangeHub is a community marketplace for neighbours to share, sell, or rent us
 ## Current app layout
 
 - `1.ExchangeHub-Frontend/` — React and Vite frontend.
-- `2..ExchangeHub-Backend/` — Django API with PostgreSQL in production.
+- `2..ExchangeHub-Backend/` — Django API backed by Cloud Firestore.
 
 The site now uses Firebase Authentication for email/password sign-in, email verification,
 password reset, and verified phone enrollment. The backend validates Firebase ID tokens and
@@ -21,7 +21,8 @@ not a safety guarantee.
    `VITE_API_URL` to the backend address (for example `http://127.0.0.1:8000`).
 2. Copy `2..ExchangeHub-Backend/.env.example` to `.env` in the backend folder. Set a private
    `DJANGO_SECRET_KEY`, `FIREBASE_PROJECT_ID=exchangehub-35e96`, `ADMIN_EMAIL`, and a local
-   `DJANGO_DEBUG=true`. Add a Vision API key to allow photo uploads.
+   `DJANGO_DEBUG=true`. Use Application Default Credentials locally or set a server-only
+   `FIREBASE_SERVICE_ACCOUNT_JSON` with Firestore access. Add a Vision API key to allow scans.
 3. Install frontend packages with `npm install` and start Vite with `npm run dev`.
 4. Create a Python virtual environment, install `requirements.txt`, then run
    `python manage.py runserver` from the backend folder.
@@ -41,10 +42,10 @@ Create two Vercel projects from the same Git repository:
    client-visible identifiers; never place private keys in frontend variables.
 2. Backend project root: `2..ExchangeHub-Backend`. Vercel detects Django from `manage.py` and
    `requirements.txt`. Set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=false`, `DJANGO_ALLOWED_HOSTS`,
-   `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, `DATABASE_URL`, `FIREBASE_PROJECT_ID`,
-   `ADMIN_EMAIL`, `GOOGLE_CLOUD_VISION_API_KEY`, `FIREBASE_STORAGE_BUCKET`, and
-   `FIREBASE_SERVICE_ACCOUNT_JSON`. Use managed PostgreSQL and a remote image bucket. Do not
-   use the local SQLite file or local uploads as Vercel production storage.
+   `CORS_ALLOWED_ORIGINS`, `CSRF_TRUSTED_ORIGINS`, `FIREBASE_PROJECT_ID`,
+   `FIRESTORE_DATABASE=(default)`, `ADMIN_EMAIL`, `FIREBASE_SERVICE_ACCOUNT_JSON`,
+   `GOOGLE_CLOUD_VISION_API_KEY`, and `FIREBASE_STORAGE_BUCKET`. Firestore is the persistent
+   application database. Vercel's local filesystem is not used for production data or uploads.
 3. Set the frontend's `VITE_API_URL` to the deployed backend domain, and update the backend's
    CORS/CSRF origin lists to include the deployed frontend domain. Add the frontend domain to
    Firebase Authentication authorized domains.
@@ -53,11 +54,12 @@ Phone OTP and Firebase Storage require a billing-enabled Firebase project; Cloud
 also incur Google Cloud charges. This project is on the no-cost Spark plan, so phone OTP and
 production photo storage are not ready yet. Enabling billing requires the account owner or a
 parent/guardian to review the current pricing and limits. Keep those features disabled until
-that setup is approved. Vercel deployment also needs a signed-in Vercel account and the
-production database, Vision, and storage environment values above.
+that setup is approved. The Firestore database was created in `asia-south1` (Mumbai) with
+production rules that deny client reads and writes. The backend service account must access
+Firestore only from the server; never add its JSON to the frontend or repository.
 
 ### Sensitive values
 
-Never commit `.env`, `.env.local`, Django secrets, the Vision key, database URLs, or service
-account JSON. Firebase's web API key and app IDs are public configuration, but authorized
+Never commit `.env`, `.env.local`, Django secrets, the Vision key, or service-account JSON.
+Firebase's web API key and app IDs are public configuration, but authorized
 domains and API restrictions should still be configured.
