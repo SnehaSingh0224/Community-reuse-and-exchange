@@ -188,12 +188,9 @@ const User = () => {
       loadMyItems();
       loadItems();
     } catch (error) {
-      const isNameMismatch = error.response?.data?.image_check === "name_mismatch";
       const screeningUnavailable =
         error.response?.data?.image_check === "screening_unavailable";
-      const message = isNameMismatch
-        ? "This photo does not appear to match the item name. Try a clearer photo or a more specific name."
-        : error.response?.data?.error || "Could not add item";
+      const message = error.response?.data?.error || "Could not add item";
       setImageCheckStatus(message);
       setImageCheckState(screeningUnavailable ? "warning" : "blocked");
     } finally {
