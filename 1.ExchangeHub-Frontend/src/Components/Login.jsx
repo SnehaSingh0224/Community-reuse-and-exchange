@@ -1,5 +1,5 @@
 import "./Auth.css"
-import api from "../api"
+import api, { apiConfigured } from "../api"
 import { auth, hasFirebaseConfig } from "../firebase"
 import { reload, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "@firebase/auth"
 import { useState } from "react"
@@ -16,8 +16,8 @@ const Login = () => {
   const handleSubmit = async (event) => {
     event.preventDefault()
     setMessage("")
-    if (!hasFirebaseConfig || !auth) {
-      setMessage("Account verification is being connected. Please try again when setup is complete.")
+    if (!hasFirebaseConfig || !auth || !apiConfigured) {
+      setMessage("Account setup is still in progress. Sign-in will open when the ExchangeHub backend is connected.")
       return
     }
     setIsSubmitting(true)
@@ -87,7 +87,7 @@ const Login = () => {
             <button type="submit" className="auth-submit" disabled={isSubmitting}>{isSubmitting ? "Checking your account…" : "Sign in"}<span aria-hidden="true">↗</span></button>
           </form>
           <p className="auth-switch">New to the neighbourhood? <Link to="/register">Create an account</Link></p>
-          <p className="auth-security"><span aria-hidden="true">✳</span> Email and phone verification keep the exchange safer for everyone.</p>
+          <p className="auth-security"><span aria-hidden="true">✳</span> A verified email is required. Phone OTP is unavailable on Firebase Spark.</p>
         </section>
       </main>
       <footer className="auth-footer"><span>Exchange<span>Hub</span></span><span>Good things go around.</span></footer>

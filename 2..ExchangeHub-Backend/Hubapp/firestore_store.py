@@ -91,8 +91,9 @@ def create_user(data):
     key_values = [
         ("username", (data.get("username") or "").strip().casefold()),
         ("email", (data.get("email") or "").strip().casefold()),
-        ("mobile", data.get("mobile") or ""),
     ]
+    if data.get("mobile"):
+        key_values.append(("mobile", data["mobile"]))
     unique_refs = [db.collection("_unique").document(f"{kind}:{value}") for kind, value in key_values]
     counter_ref = db.collection("_counters").document("users1")
     transaction = db.transaction()

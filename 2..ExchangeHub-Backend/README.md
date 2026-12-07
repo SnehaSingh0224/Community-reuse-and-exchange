@@ -1,5 +1,21 @@
 # Backend image screening
 
+## Firebase Spark compatibility
+
+The application can use the free Firestore database and Firebase email/password
+authentication on Spark. The backend still needs a server-only Firebase service
+account with Firestore access, configured in the hosting environment; never put
+that credential in the frontend or source control.
+
+Spark does not provide Firebase phone-verification SMS or access to Firebase
+Storage. Signup therefore verifies email and does not collect a phone number.
+Listing and profile photo uploads remain unavailable until durable image storage
+and the photo-screening service are configured. Uploads fail closed when the
+scanner is unavailable; do not tell members a photo was screened when it was not.
+The existing Vision API scanner requires a billing-enabled Google Cloud project,
+even though its first 1,000 label detections per month are priced at no charge.
+These are platform limits, not Firebase code settings.
+
 Item photos are screened with Google Cloud Vision label detection before the
 backend saves or lists them. A photo upload is required; external image URLs
 cannot substitute for an upload, so screening cannot be skipped. The backend

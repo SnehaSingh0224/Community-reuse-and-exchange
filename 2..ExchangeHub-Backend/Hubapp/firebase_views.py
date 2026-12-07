@@ -224,7 +224,7 @@ def rental_fee_summary(request_row, current_time=None):
     return data
 
 
-def verify_firebase_identity(request, require_email=True, require_phone=True):
+def verify_firebase_identity(request, require_email=True, require_phone=False):
     if not FIREBASE_PROJECT_ID:
         return None, ("Firebase authentication is not configured on the server.", 503)
     token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
@@ -289,7 +289,9 @@ def firebase_authenticated(required_role=None):
 
 @api_view(["POST"])
 def register_api(request):
-    claims, error = verify_firebase_identity(request, require_email=False, require_phone=True)
+    # Email/password is available on Firebase Spark. Real phone OTP requires a
+    # billing-linked project, so it is not required in the no-billing setup.
+    claims, error = verify_firebase_identity(request, require_email=False, require_phone=False)
     if error:
         return Response({"error": error[0]}, status=error[1])
     username = (request.data.get("username") or "").strip()
@@ -298,10 +300,12 @@ def register_api(request):
     mobile = claims.get("phone_number", "")
     submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
     address = (request.data.get("address") or "").strip()
-    if not all([username, email, mobile, address]):
-        return Response({"error": "Name, verified email, verified phone, and neighbourhood are required."}, status=400)
-    if submitted_email != email or submitted_mobile != mobile:
-        return Response({"error": "Use the email and phone number on your verified account."}, status=400)
+    if not all([username, email, address]):
+        return Response({"error": "Name, email, and neighbourhood are required."}, status=400)
+    if submitted_email != email or (mobile and submitted_mobile and submitted_mobile != mobile):
+        return Response({"error": "Use the email and any phone number linked to your account."}, status=400)
+    if mobile and not submitted_mobile:
+        submitted_mobile = mobile
     if len(username) > 80 or len(address) > 255:
         return Response({"error": "Name or neighbourhood is too long."}, status=400)
     profile = {"firebase_uid": claims["sub"], "username": username, "username_key": username.casefold(), "email": email, "email_key": email, "mobile": mobile, "address": address, "profile_image": "", "role": "user", "approved": 0, "created_at": _now()}
@@ -310,10 +314,10 @@ def register_api(request):
     except StoreConfigurationError as exc:
         return Response({"error": str(exc)}, status=503)
     if result == "profile":
-        return Response({"error": "This verified account already has an ExchangeHub profile. Sign in instead."}, status=409)
+        return Response({"error": "This account already has an ExchangeHub profile. Sign in instead."}, status=409)
     if result == "duplicate":
-        return Response({"error": "That name, email, or phone number is already in use."}, status=409)
-    return Response({"success": "Email and phone verified. Your profile is waiting for admin approval."}, status=201)
+        return Response({"error": "That name, email, or verified phone number is already in use."}, status=409)
+    return Response({"success": "Profile created. Verify your email before signing in; your profile will then wait for admin approval."}, status=201)
 
 
 @api_view(["POST"])
@@ -378,9 +382,10 @@ def update_profile_api(request):
     submitted_mobile = re.sub(r"[\s()-]", "", request.data.get("mobile") or "")
     address = (request.data.get("address") or "").strip()
     uploaded = request.FILES.get("profile_image")
-    if username != user.get("username") or not all([email, mobile, address]):
-        return Response({"error": "Email, mobile, and address are required"}, status=400)
-    if submitted_email != email or submitted_mobile != mobile or email != user.get("email") or mobile != user.get("mobile"):
+    saved_mobile = mobile or user.get("mobile", "")
+    if username != user.get("username") or not all([email, address]):
+        return Response({"error": "Email and neighbourhood are required"}, status=400)
+    if submitted_email != email or submitted_mobile != saved_mobile or email != user.get("email") or saved_mobile != user.get("mobile", ""):
         return Response({"error": "Email and phone can only change after verified account support is enabled."}, status=400)
     if uploaded:
         allowed = {"image/jpeg": {".jpg", ".jpeg"}, "image/png": {".png"}, "image/webp": {".webp"}}
