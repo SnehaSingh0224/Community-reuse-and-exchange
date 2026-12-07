@@ -134,7 +134,12 @@ def detect_prohibited_items(file_obj, item_name):
         raise
     except Exception as exc:
         status_code = getattr(getattr(exc, "response", None), "status_code", None)
-        logger.warning("Cloudinary image screening failed (status=%s, type=%s)", status_code, type(exc).__name__)
+        logger.exception(
+            "Cloudinary image screening failed (status=%s, type=%s, detail=%s)",
+            status_code,
+            type(exc).__name__,
+            str(exc),
+        )
         try:
             if "asset_id" in locals():
                 cloudinary.uploader.destroy(staged["public_id"], resource_type="image", type="private", invalidate=True)
