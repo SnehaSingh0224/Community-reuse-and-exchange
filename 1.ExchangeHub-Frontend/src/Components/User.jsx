@@ -3,6 +3,8 @@ import api from "../api";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 
+const listingUploadsEnabled = import.meta.env.VITE_MARKETPLACE_IMAGES_ENABLED === "true";
+
 const User = () => {
   const username = localStorage.getItem("username");
 
@@ -128,6 +130,7 @@ const User = () => {
 
   /* ================= ADD ITEM ================= */
   const addItem = async () => {
+    if (!listingUploadsEnabled) return;
     if (addingItem) return;
     if (!itemName || !description || !itemPrice) {
       alert("Item name, description, and price are required");
@@ -506,7 +509,7 @@ const hasRequested = (itemId) => {
                         aria-describedby="verified-contact-help"
                       />
                     </label>
-                    <p id="verified-contact-help" className="verified-contact-help">Email and phone are verified when you sign up. Contact changes will need a new verification step.</p>
+                    <p id="verified-contact-help" className="verified-contact-help">Email verification is required to sign in. Phone verification is not enabled on the current Firebase plan, so unverified phone numbers are not collected.</p>
                     <label>
                       Address
                       <textarea
@@ -546,7 +549,7 @@ const hasRequested = (itemId) => {
                     <tbody>
                       <tr><th>Username</th><td>{user.username}</td></tr>
                       <tr><th>Email</th><td>{user.email}</td></tr>
-                      <tr><th>Mobile</th><td>{user.mobile}</td></tr>
+                      <tr><th>Mobile</th><td>{user.mobile || "Not collected"}</td></tr>
                       <tr><th>Address</th><td>{user.address}</td></tr>
                     </tbody>
                   </table>
@@ -558,7 +561,9 @@ const hasRequested = (itemId) => {
               <div className="user-box form-box">
                 <h2>Add Item</h2>
                 <p className="image-screening-note">
-                  An item photo is required. Automated screening checks for drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods, then compares the photo with the listing name. It can miss or mislabel items, so review each listing carefully.
+                  {listingUploadsEnabled
+                    ? "An item photo is required. Automated screening checks for drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods, then compares the photo with the listing name. It can miss or mislabel items, so review each listing carefully."
+                    : "Listings are paused until cloud image storage and prohibited-item screening are enabled. Photos and listing details are not being collected yet."}
                 </p>
 
                 <input
@@ -566,17 +571,19 @@ const hasRequested = (itemId) => {
                   placeholder="Item Name"
                   value={itemName}
                   onChange={(e) => setItemName(e.target.value)}
+                  disabled={!listingUploadsEnabled}
                 />
 
                 <textarea
                   placeholder="Item Description"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
+                  disabled={!listingUploadsEnabled}
                 />
 
                 <label className="listing-type-field">
                   Listing type
-                  <select value={listingType} onChange={(event) => setListingType(event.target.value)}>
+                  <select value={listingType} onChange={(event) => setListingType(event.target.value)} disabled={!listingUploadsEnabled}>
                     <option value="sale">Offer for sale</option>
                     <option value="rent">Offer for rent</option>
                   </select>
@@ -592,6 +599,7 @@ const hasRequested = (itemId) => {
                       value={lateFeePerDay}
                       onChange={(event) => setLateFeePerDay(event.target.value)}
                       required
+                      disabled={!listingUploadsEnabled}
                     />
                     <span>The rental period starts when you approve a request. Each started overdue day incurs this fee.</span>
                   </label>
@@ -605,12 +613,14 @@ const hasRequested = (itemId) => {
                   placeholder={listingType === "rent" ? "Rental price per day" : "Sale price"}
                   value={itemPrice}
                   onChange={(e) => setItemPrice(e.target.value)}
+                  disabled={!listingUploadsEnabled}
                 />
 
                 <input
                   type="file"
                   accept="image/*"
                   required
+                  disabled={!listingUploadsEnabled}
                   onChange={(e) => {
                     setSelectedImage(e.target.files?.[0] || null);
                     setImageCheckStatus("");
@@ -631,8 +641,8 @@ const hasRequested = (itemId) => {
                   </p>
                 )}
 
-                <button className="submit-btn" onClick={addItem} disabled={addingItem}>
-                  {addingItem ? "Checking photo..." : "Add Item"}
+                <button className="submit-btn" onClick={addItem} disabled={addingItem || !listingUploadsEnabled}>
+                  {addingItem ? "Checking photo..." : listingUploadsEnabled ? "Add Item" : "Listings unavailable"}
                 </button>
               </div>
             )}
