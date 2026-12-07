@@ -9,6 +9,7 @@ import os
 import re
 import uuid
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -29,7 +30,6 @@ MAX_IMAGE_SIZE = 10 * 1024 * 1024
 FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
 FIREBASE_STORAGE_BUCKET = os.environ.get("FIREBASE_STORAGE_BUCKET", "").strip()
-FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
 _google_auth_request = None
 
 PROHIBITED_IMAGE_LABELS = {
@@ -111,16 +111,14 @@ def item_name_matches_image(item_name, labels):
 
 
 def _storage_bucket():
-    if not FIREBASE_STORAGE_BUCKET or not FIREBASE_SERVICE_ACCOUNT_JSON:
+    if not FIREBASE_STORAGE_BUCKET:
         return None
     try:
         from google.cloud import storage
-        from google.oauth2 import service_account
-        info = json.loads(FIREBASE_SERVICE_ACCOUNT_JSON)
-        credentials = service_account.Credentials.from_service_account_info(info)
-        client = storage.Client(project=FIREBASE_PROJECT_ID or info.get("project_id"), credentials=credentials)
+        credentials = store.google_cloud_credentials()
+        client = storage.Client(project=FIREBASE_PROJECT_ID, credentials=credentials)
         return client.bucket(FIREBASE_STORAGE_BUCKET)
-    except (ValueError, KeyError, TypeError) as exc:
+    except Exception as exc:
         raise StorageConfigurationError("Cloud image storage is not configured correctly.") from exc
 
 
@@ -133,7 +131,15 @@ def resolve_image_url(image_path):
         return ""
     try:
         blob = bucket.blob(object_name)
-        return blob.generate_signed_url(version="v4", expiration=timedelta(hours=1), method="GET") if bucket.name == bucket_name else ""
+        if bucket.name != bucket_name:
+            return ""
+        blob.reload()
+        metadata = blob.metadata or {}
+        download_token = metadata.get("firebaseStorageDownloadTokens", "").split(",")[0].strip()
+        if not download_token:
+            return ""
+        encoded_object = quote(object_name, safe="")
+        return f"https://firebasestorage.googleapis.com/v0/b/{bucket.name}/o/{encoded_object}?alt=media&token={quote(download_token, safe='')}"
     except Exception:
         return ""
 
@@ -146,7 +152,9 @@ def save_uploaded_image(file_obj, image_kind="listings"):
     bucket = _storage_bucket()
     if bucket:
         object_name = f"uploads/{image_kind}/{filename}"
-        bucket.blob(object_name).upload_from_file(file_obj, rewind=True, content_type=file_obj.content_type)
+        blob = bucket.blob(object_name)
+        blob.metadata = {"firebaseStorageDownloadTokens": uuid.uuid4().hex}
+        blob.upload_from_file(file_obj, rewind=True, content_type=file_obj.content_type)
         return f"gs://{bucket.name}/{object_name}"
     if os.environ.get("VERCEL"):
         raise StorageConfigurationError("Cloud image storage is required to publish uploads.")

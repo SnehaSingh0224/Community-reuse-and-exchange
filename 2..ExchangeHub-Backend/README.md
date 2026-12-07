@@ -14,9 +14,9 @@ Storage. Signup therefore verifies email and does not collect a phone number.
 Listing and profile photo uploads remain unavailable until durable image storage
 and the photo-screening service are configured. Uploads fail closed when the
 scanner is unavailable; do not tell members a photo was screened when it was not.
-The existing Vision API scanner requires a billing-enabled Google Cloud project,
-even though its first 1,000 label detections per month are priced at no charge.
-These are platform limits, not Firebase code settings.
+Cloud Vision setup requires billing and API enablement. Review Google's current
+pricing and quotas before enabling it. These are platform limits, not Firebase
+code settings.
 
 ### Vercel keyless Firestore access
 
@@ -30,6 +30,16 @@ Backend Access (OIDC) and set `GCP_PROJECT_NUMBER`,
 `GCP_SERVICE_ACCOUNT_EMAIL`. The project ID remains
 `FIREBASE_PROJECT_ID=exchangehub-35e96`.
 
+### Keyless image storage
+
+After the Firebase account owner enables billing and provisions a Cloud Storage
+bucket, set `FIREBASE_STORAGE_BUCKET` on the backend's Vercel Production
+environment. Grant the backend service account **Storage Object User** on that
+bucket only. The existing Vercel OIDC exchange supplies short-lived credentials;
+do not create or upload a service-account key. Uploaded listing photos receive
+Firebase download tokens because listing images are intentionally public. Keep
+the frontend image feature flag off until both storage and screening are ready.
+
 Item photos are screened with Google Cloud Vision label detection before the
 backend saves or lists them. A photo upload is required; external image URLs
 cannot substitute for an upload, so screening cannot be skipped. The backend
@@ -40,18 +50,14 @@ synonyms). Listings with a
 prohibited label or a name/photo mismatch are rejected with detected labels so
 the seller can correct the listing and retry.
 
-To enable photo screening, enable the Cloud Vision API for a Google Cloud
-project and set `GOOGLE_CLOUD_VISION_API_KEY` in the backend process environment
-before starting Django, in the shell that launches the server:
+To enable photo screening, enable the Cloud Vision API and set the restricted
+`GOOGLE_CLOUD_VISION_API_KEY` as a secret on the backend's Vercel Production
+environment. Restrict the key to Cloud Vision. Do not put the key in frontend
+code or commit it to source control.
 
-```sh
-export GOOGLE_CLOUD_VISION_API_KEY="your-key"
-```
-
-Restrict the key to the Cloud Vision API. Serverless egress IPs may vary, so
-check your host's supported network restrictions before applying an IP allowlist.
-Do not put the key in frontend code or commit it to the repository. If the key
-is missing or the Vision service is unavailable, the item cannot be listed.
+After both backend services are verified, set `VITE_MARKETPLACE_IMAGES_ENABLED=true`
+on the frontend's Vercel Production environment and redeploy. If the key is
+missing or the Vision service is unavailable, the item cannot be listed.
 
 This is an automated label-based screen, not a guarantee of safety. Vision
 models can miss prohibited items or mislabel allowed ones, and label matching

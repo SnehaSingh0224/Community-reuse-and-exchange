@@ -480,7 +480,7 @@ const hasRequested = (itemId) => {
                   </div>
                   <div className="profile-title-copy">
                     <h2>My Profile</h2>
-                    <p>Manage your neighbourhood details and profile photo.</p>
+                    <p>{listingUploadsEnabled ? "Manage your neighbourhood details and profile photo." : "Manage your neighbourhood details."}</p>
                   </div>
                   {!editingProfile && (
                     <button className="profile-edit-btn" onClick={() => setEditingProfile(true)}>
@@ -523,9 +523,10 @@ const hasRequested = (itemId) => {
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
+                        disabled={!listingUploadsEnabled}
                         onChange={(event) => setSelectedProfileImage(event.target.files?.[0] || null)}
                       />
-                      <span className="profile-photo-hint">JPG, PNG or WebP, up to 5 MB</span>
+                      <span className="profile-photo-hint">{listingUploadsEnabled ? "JPG, PNG or WebP, up to 5 MB" : "Profile photo uploads are paused until cloud storage is enabled."}</span>
                     </label>
                     {profilePreview && (
                       <img src={profilePreview} alt="Profile photo preview" className="profile-photo-preview" />
@@ -562,7 +563,7 @@ const hasRequested = (itemId) => {
                 <h2>Add Item</h2>
                 <p className="image-screening-note">
                   {listingUploadsEnabled
-                    ? "An item photo is required. Automated screening checks for drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods, then compares the photo with the listing name. It can miss or mislabel items, so review each listing carefully."
+                    ? "Listing photos are public. Photograph only the item; leave out faces, addresses, and personal details. Automated screening checks for drugs, tobacco/nicotine, weapons, alcohol, and counterfeit goods, then compares the photo with the listing name. It can miss or mislabel items, so review each listing carefully."
                     : "Listings are paused until cloud image storage and prohibited-item screening are enabled. Photos and listing details are not being collected yet."}
                 </p>
 

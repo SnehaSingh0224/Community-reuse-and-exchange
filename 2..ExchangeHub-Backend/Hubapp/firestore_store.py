@@ -32,46 +32,54 @@ class StoreConfigurationError(Exception):
     pass
 
 
+def google_cloud_credentials(scopes=None):
+    """Build credentials from a service-account secret or Vercel OIDC."""
+    credential_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+    scopes = scopes or ["https://www.googleapis.com/auth/cloud-platform"]
+    if credential_json:
+        from google.oauth2 import service_account
+
+        try:
+            info = json.loads(credential_json)
+            return service_account.Credentials.from_service_account_info(info).with_scopes(scopes)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise StoreConfigurationError("FIREBASE_SERVICE_ACCOUNT_JSON is not valid service-account JSON.") from exc
+
+    project_number = os.environ.get("GCP_PROJECT_NUMBER", "").strip()
+    pool_id = os.environ.get("GCP_WORKLOAD_IDENTITY_POOL_ID", "").strip()
+    provider_id = os.environ.get("GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "").strip()
+    service_account_email = os.environ.get("GCP_SERVICE_ACCOUNT_EMAIL", "").strip()
+    if any([project_number, pool_id, provider_id, service_account_email]):
+        if not all([project_number, pool_id, provider_id, service_account_email]):
+            raise StoreConfigurationError("Complete the Vercel OIDC environment variables for Google Cloud access.")
+        from google.auth import identity_pool
+
+        audience = f"//iam.googleapis.com/projects/{project_number}/locations/global/workloadIdentityPools/{pool_id}/providers/{provider_id}"
+        return identity_pool.Credentials(
+            audience=audience,
+            subject_token_type="urn:ietf:params:oauth:token-type:jwt",
+            subject_token_supplier=_VercelSubjectTokenSupplier(),
+            service_account_impersonation_url=(
+                f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
+                f"{service_account_email}:generateAccessToken"
+            ),
+            scopes=scopes,
+        )
+    return None
+
+
 @lru_cache(maxsize=1)
 def client():
     project_id = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
     if not project_id:
         raise StoreConfigurationError("Set FIREBASE_PROJECT_ID for the backend.")
 
-    credential_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
     try:
         from google.cloud import firestore
-        if credential_json:
-            from google.oauth2 import service_account
-            info = json.loads(credential_json)
-            credentials = service_account.Credentials.from_service_account_info(info)
-            return firestore.Client(project=project_id, credentials=credentials, database=os.environ.get("FIRESTORE_DATABASE", "(default)"))
-        project_number = os.environ.get("GCP_PROJECT_NUMBER", "").strip()
-        pool_id = os.environ.get("GCP_WORKLOAD_IDENTITY_POOL_ID", "").strip()
-        provider_id = os.environ.get("GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "").strip()
-        service_account_email = os.environ.get("GCP_SERVICE_ACCOUNT_EMAIL", "").strip()
-        if any([project_number, pool_id, provider_id, service_account_email]):
-            if not all([project_number, pool_id, provider_id, service_account_email]):
-                raise StoreConfigurationError("Complete the Vercel OIDC environment variables for Firestore access.")
-            from google.auth import identity_pool
-
-            audience = f"//iam.googleapis.com/projects/{project_number}/locations/global/workloadIdentityPools/{pool_id}/providers/{provider_id}"
-            credentials = identity_pool.Credentials(
-                audience=audience,
-                subject_token_type="urn:ietf:params:oauth:token-type:jwt",
-                subject_token_supplier=_VercelSubjectTokenSupplier(),
-                service_account_impersonation_url=(
-                    f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/"
-                    f"{service_account_email}:generateAccessToken"
-                ),
-                scopes=["https://www.googleapis.com/auth/cloud-platform"],
-            )
-            return firestore.Client(project=project_id, credentials=credentials, database=os.environ.get("FIRESTORE_DATABASE", "(default)"))
-        return firestore.Client(project=project_id, database=os.environ.get("FIRESTORE_DATABASE", "(default)"))
+        credentials = google_cloud_credentials()
+        return firestore.Client(project=project_id, credentials=credentials, database=os.environ.get("FIRESTORE_DATABASE", "(default)"))
     except StoreConfigurationError:
         raise
-    except (ValueError, TypeError, KeyError) as exc:
-        raise StoreConfigurationError("FIREBASE_SERVICE_ACCOUNT_JSON is not valid service-account JSON.") from exc
     except Exception as exc:
         raise StoreConfigurationError("The backend needs a Firebase service account with Firestore access.") from exc
 
