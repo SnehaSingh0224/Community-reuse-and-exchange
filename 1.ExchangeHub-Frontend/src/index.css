@@ -1,5 +1,6 @@
 :root { font-family: 'DM Sans', 'Avenir Next', Avenir, sans-serif; color: #25483b; background: #faf9f2; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
+#root { display: flex; min-height: 100vh; flex-direction: column; }
 html { scroll-behavior: smooth; }
 body { min-width: 320px; min-height: 100vh; margin: 0; overflow-x: hidden; background: #faf9f2; color: #25483b; }
 button,input,textarea,select { font: inherit; }

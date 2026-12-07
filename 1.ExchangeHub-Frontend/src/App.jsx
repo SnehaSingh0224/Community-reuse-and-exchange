@@ -7,6 +7,7 @@ import Login from './Components/Login'
 import User from './Components/User'
 import Admin from './Components/Admin'
 import ProtectedRoute from './Components/ProtectedRoute'
+import Footer from './Components/Footer'
 function App() {
   const location = useLocation();
   const hideHeaderRoutes = ["/woner"];
@@ -19,6 +20,7 @@ function App() {
       <Route path="/admin" element={<ProtectedRoute requiredRole="admin"><Admin /></ProtectedRoute>} />
       <Route path="/user" element={<ProtectedRoute requiredRole="user"><User /></ProtectedRoute>} />
     </Routes> 
+    <Footer />
   </>
   )
 }
