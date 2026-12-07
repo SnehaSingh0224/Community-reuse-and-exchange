@@ -564,7 +564,7 @@ const hasRequested = (itemId) => {
                 <p className="image-screening-note">
                   <span className="screening-shield" aria-hidden="true">✓</span>
                   {listingUploadsEnabled
-                    ? "Every photo is checked before it can be published. Screening looks for drugs, tobacco and nicotine, weapons, alcohol, and counterfeit goods, and checks that the photo matches your item name. Checks can make mistakes, so only photograph the item and leave out faces, addresses, and personal details."
+                    ? "Every photo is screened for drugs, tobacco and nicotine, weapons, alcohol, and counterfeit goods before the listing is published. Screening can make mistakes, so only photograph the item and leave out faces, addresses, and personal details."
                     : "Listings are paused until cloud image storage and prohibited-item screening are enabled. Photos and listing details are not being collected yet."}
                 </p>
 
